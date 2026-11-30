@@ -1113,7 +1113,9 @@ class _MapScreenState extends State<MapScreen> {
               ),
             ),
           ),
-        if (!_isProgramFocusMode && _showSearchHereButton)
+        if (!_isProgramFocusMode &&
+            _showSearchHereButton &&
+            layout.showLocationControls)
           Positioned(
             left: 0,
             right: 0,
@@ -1129,7 +1131,7 @@ class _MapScreenState extends State<MapScreen> {
               ),
             ),
           ),
-        if (!_isProgramFocusMode)
+        if (!_isProgramFocusMode && layout.showLocationControls)
           Positioned(
             right: 20.w,
             bottom: layout.locationBottom,

@@ -29,6 +29,7 @@ void main() {
         );
         expect(layout.contentPadding.bottom, closeTo(height * extent, .001));
         expect(layout.contentPadding.top, 140);
+        expect(layout.showLocationControls, extent <= .26);
       }
     });
   }
@@ -92,24 +93,26 @@ void main() {
                       child: const SizedBox.expand(),
                     ),
                   ),
-                  Positioned(
-                    bottom: layout.locationBottom,
-                    right: 0,
-                    child: const SizedBox(
-                      key: ValueKey('location'),
-                      width: 10,
-                      height: 10,
+                  if (layout.showLocationControls)
+                    Positioned(
+                      bottom: layout.locationBottom,
+                      right: 0,
+                      child: const SizedBox(
+                        key: ValueKey('location'),
+                        width: 10,
+                        height: 10,
+                      ),
                     ),
-                  ),
-                  Positioned(
-                    bottom: layout.searchBottom,
-                    left: 0,
-                    child: const SizedBox(
-                      key: ValueKey('search'),
-                      width: 10,
-                      height: 10,
+                  if (layout.showLocationControls)
+                    Positioned(
+                      bottom: layout.searchBottom,
+                      left: 0,
+                      child: const SizedBox(
+                        key: ValueKey('search'),
+                        width: 10,
+                        height: 10,
+                      ),
                     ),
-                  ),
                   child!,
                 ],
               );
@@ -132,14 +135,23 @@ void main() {
         .dy;
     void expectOverlayPositions() {
       final shift = viewportHeight * (.26 - controller.size);
-      expect(
-        tester.getTopLeft(find.byKey(const ValueKey('location'))).dy,
-        closeTo(initialLocationTop + shift, .01),
-      );
-      expect(
-        tester.getTopLeft(find.byKey(const ValueKey('search'))).dy,
-        closeTo(initialSearchTop + shift, .01),
-      );
+      final location = find.byKey(const ValueKey('location'));
+      final search = find.byKey(const ValueKey('search'));
+      if (controller.size > .261) {
+        expect(location, findsNothing);
+        expect(search, findsNothing);
+      } else {
+        expect(location, findsOneWidget);
+        expect(search, findsOneWidget);
+        expect(
+          tester.getTopLeft(location).dy,
+          closeTo(initialLocationTop + shift, .01),
+        );
+        expect(
+          tester.getTopLeft(search).dy,
+          closeTo(initialSearchTop + shift, .01),
+        );
+      }
       final sdkPadding = tester.widget<Padding>(
         find.byKey(const ValueKey('sdk-padding')),
       );
