@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:muntum/components/appbar.dart';
-import 'package:muntum/components/content_skeleton.dart';
+import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/api/api_exception.dart';
 import 'package:muntum/constants/colors.dart';
 import 'package:muntum/models/terms_model.dart';
@@ -124,7 +124,9 @@ class _TermsSettingsScreenState extends State<TermsSettingsScreen> {
   );
 
   Widget _buildContent() {
-    if (_loading) return const PageLoadingSkeleton.rows();
+    if (_loading) {
+      return const TermsSettingsSkeleton();
+    }
     if (_error != null) {
       return Center(
         child: Column(

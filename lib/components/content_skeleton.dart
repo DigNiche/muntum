@@ -28,15 +28,16 @@ class SkeletonBlock extends StatelessWidget {
 
 /// Placeholder rows sized to match the app's horizontal program cards.
 class ProgramListSkeleton extends StatelessWidget {
-  const ProgramListSkeleton({super.key, this.count = 3});
+  const ProgramListSkeleton({super.key, this.count = 3, this.spacing});
 
   final int count;
+  final double? spacing;
 
   @override
   Widget build(BuildContext context) => Semantics(
     label: '프로그램 불러오는 중',
     child: Column(
-      spacing: 20.h,
+      spacing: spacing ?? 20.h,
       children: List.generate(
         count,
         (_) => Row(
@@ -68,22 +69,26 @@ class ProgramListSkeleton extends StatelessWidget {
 
 /// A reusable loading layout for lists and detail screens.
 class PageLoadingSkeleton extends StatelessWidget {
-  const PageLoadingSkeleton.programs({super.key})
+  const PageLoadingSkeleton.programs({super.key, this.padding, this.spacing})
     : _layout = _LoadingLayout.programs;
-  const PageLoadingSkeleton.rows({super.key}) : _layout = _LoadingLayout.rows;
-  const PageLoadingSkeleton.detail({super.key})
+  const PageLoadingSkeleton.rows({super.key, this.padding, this.spacing})
+    : _layout = _LoadingLayout.rows;
+  const PageLoadingSkeleton.detail({super.key, this.padding, this.spacing})
     : _layout = _LoadingLayout.detail;
 
   final _LoadingLayout _layout;
+  final EdgeInsetsGeometry? padding;
+  final double? spacing;
 
   @override
   Widget build(BuildContext context) => Semantics(
     label: '콘텐츠 불러오는 중',
     child: SingleChildScrollView(
       physics: const NeverScrollableScrollPhysics(),
-      padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 16.h),
+      padding:
+          padding ?? EdgeInsets.symmetric(horizontal: 20.w, vertical: 16.h),
       child: switch (_layout) {
-        _LoadingLayout.programs => const ProgramListSkeleton(),
+        _LoadingLayout.programs => ProgramListSkeleton(spacing: spacing),
         _LoadingLayout.rows => const TextListSkeleton(),
         _LoadingLayout.detail => Column(
           spacing: 16.h,

@@ -1,5 +1,6 @@
 import 'dart:async';
-import 'package:muntum/components/content_skeleton.dart';
+import 'package:muntum/components/layout_skeletons.dart';
+import 'package:muntum/utils/user_card_layout.dart';
 import 'package:muntum/components/profile_avatar.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -344,7 +345,12 @@ class _UserManageScreenState extends State<UserManageScreen> {
 
   Widget _buildContent() {
     if (_isLoading && _users.isEmpty) {
-      return const PageLoadingSkeleton.rows();
+      return ListLayoutSkeleton(
+        type: SkeletonListType.member,
+        showCount: true,
+        padding: EdgeInsets.fromLTRB(20.w, 12.h, 20.w, 40.h),
+        spacing: 12.h,
+      );
     }
 
     if (_errorMessage != null && _users.isEmpty) {
@@ -387,7 +393,9 @@ class _UserManageScreenState extends State<UserManageScreen> {
             return _isLoadingMore
                 ? Padding(
                     padding: EdgeInsets.symmetric(vertical: 20.h),
-                    child: const TextListSkeleton(count: 1),
+                    child: const ListItemLayoutSkeleton(
+                      type: SkeletonListType.member,
+                    ),
                   )
                 : const SizedBox.shrink();
           }
@@ -490,7 +498,7 @@ class _UserListItem extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(10.r),
         child: SizedBox(
-          height: 82.h,
+          height: UserCardLayout.height(context),
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: 16.w),
             child: Row(

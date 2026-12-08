@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
-import 'package:muntum/components/content_skeleton.dart';
+import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/constants/colors.dart';
 import 'package:muntum/constants/typography.dart';
 import 'package:muntum/models/program_model.dart';
@@ -241,8 +241,21 @@ class _EditorPickProgramSearchSheetState
                 SizedBox(height: 20.h),
                 Expanded(
                   child: _loading
-                      ? const SingleChildScrollView(
-                          child: ProgramListSkeleton(count: 3),
+                      ? SingleChildScrollView(
+                          child: Column(
+                            spacing: 12.h,
+                            children: [
+                              ListItemLayoutSkeleton(
+                                type: SkeletonListType.editorProgramPicker,
+                              ),
+                              ListItemLayoutSkeleton(
+                                type: SkeletonListType.editorProgramPicker,
+                              ),
+                              ListItemLayoutSkeleton(
+                                type: SkeletonListType.editorProgramPicker,
+                              ),
+                            ],
+                          ),
                         )
                       : _error != null && _programs.isEmpty
                       ? _retry()
@@ -268,7 +281,9 @@ class _EditorPickProgramSearchSheetState
                             if (index == _programs.length) {
                               if (_error != null) return _retry();
                               if (_loadingMore) {
-                                return const SkeletonBlock(height: 80);
+                                return const ListItemLayoutSkeleton(
+                                  type: SkeletonListType.editorProgramPicker,
+                                );
                               }
                               return TextButton(
                                 onPressed: _load,

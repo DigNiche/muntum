@@ -13,6 +13,7 @@ class RetryingNetworkImage extends StatefulWidget {
     super.key,
     required this.url,
     this.fit = BoxFit.cover,
+    this.placeholderColor = AppColors.gray800,
   });
 
   /// The original image URL, or null when the program has no poster.
@@ -20,6 +21,9 @@ class RetryingNetworkImage extends StatefulWidget {
 
   /// How the loaded image fits its existing layout bounds.
   final BoxFit fit;
+
+  /// The placeholder while the image is pending or temporarily unavailable.
+  final Color placeholderColor;
 
   @override
   State<RetryingNetworkImage> createState() => _RetryingNetworkImageState();
@@ -108,7 +112,7 @@ class _RetryingNetworkImageState extends State<RetryingNetworkImage>
 
   @override
   Widget build(BuildContext context) {
-    const placeholder = ColoredBox(color: AppColors.gray800);
+    final placeholder = ColoredBox(color: widget.placeholderColor);
     final url = widget.url;
     if (url == null || url.isEmpty || !_visible) return placeholder;
     return Image.network(

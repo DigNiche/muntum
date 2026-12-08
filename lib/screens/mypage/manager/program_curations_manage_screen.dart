@@ -1,4 +1,4 @@
-import 'package:muntum/components/content_skeleton.dart';
+import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/components/author_profile.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
@@ -165,7 +165,12 @@ class _ProgramCurationsManageScreenState
               future: _curations,
               builder: (context, snapshot) {
                 if (snapshot.connectionState != ConnectionState.done) {
-                  return const PageLoadingSkeleton.rows();
+                  return ListLayoutSkeleton(
+                    type: SkeletonListType.curationPost,
+                    count: 2,
+                    padding: EdgeInsets.zero,
+                    spacing: 8.h,
+                  );
                 }
                 if (snapshot.hasError) {
                   return Center(

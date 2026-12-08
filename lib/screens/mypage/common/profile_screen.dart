@@ -134,11 +134,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     return FutureBuilder<bool>(
       future: _isLoggedInFuture,
+      initialData: AuthState.instance.isLoggedIn,
       builder: (context, snapshot) {
         final isLoggedIn = snapshot.data ?? false;
-        if (snapshot.connectionState == ConnectionState.done &&
-            isLoggedIn &&
-            !_profileDataLoaded) {
+        if (isLoggedIn && !_profileDataLoaded) {
           _loadAuthenticatedProfileData();
         }
 
@@ -171,9 +170,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ),
               ),
-              if (snapshot.connectionState != ConnectionState.done)
-                const Expanded(child: PageLoadingSkeleton.detail())
-              else if (!isLoggedIn)
+              if (!isLoggedIn)
                 const Expanded(child: _GuestProfileContent())
               else
                 Expanded(
@@ -219,12 +216,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 children: [
                                   FutureBuilder<int>(
                                     future: _keywordCountFuture,
-                                    builder: (context, snapshot) => Text(
-                                      '${snapshot.data ?? 0}',
-                                      style: AppTypography.button2.copyWith(
-                                        color: AppColors.gray900,
-                                      ),
-                                    ),
+                                    builder: (context, snapshot) =>
+                                        snapshot.connectionState !=
+                                            ConnectionState.done
+                                        ? SkeletonBlock(
+                                            width: 14.w,
+                                            height:
+                                                AppTypography
+                                                    .button2
+                                                    .fontSize! *
+                                                AppTypography.button2.height!,
+                                          )
+                                        : Text(
+                                            '${snapshot.data ?? 0}',
+                                            style: AppTypography.button2
+                                                .copyWith(
+                                                  color: AppColors.gray900,
+                                                ),
+                                          ),
                                   ),
                                   SizedBox(width: 8.w),
                                   SvgPicture.asset(
@@ -344,7 +353,7 @@ class _ProfileIdentity extends StatelessWidget {
             child: FutureBuilder<String?>(
               future: nicknameFuture,
               builder: (context, snapshot) => Text(
-                snapshot.data ?? '문화발굴단',
+                snapshot.data ?? AuthState.instance.nickname ?? '문화발굴단',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppTypography.title4.copyWith(color: AppColors.gray900),

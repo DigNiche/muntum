@@ -61,6 +61,8 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  flutter_secure_storage_platform_interface: ^2.1.1
+  sign_in_with_apple_platform_interface: ^2.0.0
   flutter_launcher_icons: ^0.14.4
 
   # The "flutter_lints" package below contains a set of recommended lints to

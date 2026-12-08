@@ -5,7 +5,7 @@ import 'package:flutter_naver_map/flutter_naver_map.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:muntum/components/content_skeleton.dart';
+import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/constants/colors.dart';
 import 'package:muntum/components/filter_chip.dart';
 import 'package:muntum/components/popup_widget.dart';
@@ -938,34 +938,7 @@ class _MapScreenState extends State<MapScreen> {
   @override
   Widget build(BuildContext context) {
     if (!_initialLocationResolved || _initialMapCenter == null) {
-      return Semantics(
-        label: '지도 불러오는 중',
-        child: ColoredBox(
-          color: AppColors.gray100,
-          child: SafeArea(
-            child: Column(
-              children: [
-                Padding(
-                  padding: EdgeInsets.fromLTRB(20.w, 12.h, 20.w, 0),
-                  child: SkeletonBlock(
-                    width: double.infinity,
-                    height: 44.h,
-                    radius: 8.r,
-                  ),
-                ),
-                const Spacer(),
-                ColoredBox(
-                  color: AppColors.white,
-                  child: Padding(
-                    padding: EdgeInsets.all(20.r),
-                    child: const ProgramListSkeleton(count: 1),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
+      return Stack(children: [const MapLayoutSkeleton(), _buildMapControls()]);
     }
 
     return LayoutBuilder(
@@ -989,6 +962,72 @@ class _MapScreenState extends State<MapScreen> {
       ),
     );
   }
+
+  Widget _buildMapControls() => widget.onBack == null
+      ? Column(
+          children: [
+            SizedBox(height: 50.h),
+            Padding(
+              padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 8.h),
+              child: SearchBarWidget(
+                controller: _searchbarController,
+                backgroundColor: AppColors.white,
+                readOnly: true,
+                onTap: _openSearchScreen,
+              ),
+            ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              padding: EdgeInsets.symmetric(horizontal: 20.w),
+              child: Row(
+                spacing: 6.w,
+                children: [
+                  _buildMapFilterChip(Filter.nowHot, '🔥지금핫한'),
+                  _buildMapFilterChip(Filter.free, '무료'),
+                  _buildMapFilterChip(Filter.thisWeek, '이번주'),
+                  _buildMapFilterChip(Filter.noReservation, '예약없이'),
+                  ...ProgramType.values.map(
+                    (type) => _buildMapFilterChip(type.filter, type.label),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        )
+      : Positioned(
+          left: 20.w,
+          top: 70.h,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onBack,
+            child: Container(
+              width: 48.w,
+              height: 48.w,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.white,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF10110F).withValues(alpha: 0.1),
+                    offset: const Offset(0, 4),
+                    blurRadius: 12,
+                  ),
+                ],
+              ),
+              child: SvgPicture.asset(
+                'assets/icons/arrow_left-small.svg',
+                width: 24.w,
+                height: 24.h,
+                colorFilter: const ColorFilter.mode(
+                  AppColors.gray900,
+                  BlendMode.srcIn,
+                ),
+              ),
+            ),
+          ),
+        );
 
   Widget _buildMapContent(
     BuildContext context,
@@ -1047,72 +1086,7 @@ class _MapScreenState extends State<MapScreen> {
             }
           },
         ),
-        if (widget.onBack == null)
-          Column(
-            children: [
-              SizedBox(height: 50.h),
-              Padding(
-                padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 8.h),
-                child: SearchBarWidget(
-                  controller: _searchbarController,
-                  backgroundColor: AppColors.white,
-                  readOnly: true,
-                  onTap: _openSearchScreen,
-                ),
-              ),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                clipBehavior: Clip.none,
-                padding: EdgeInsets.symmetric(horizontal: 20.w),
-                child: Row(
-                  spacing: 6.w,
-                  children: [
-                    _buildMapFilterChip(Filter.nowHot, '🔥지금핫한'),
-                    _buildMapFilterChip(Filter.free, '무료'),
-                    _buildMapFilterChip(Filter.thisWeek, '이번주'),
-                    _buildMapFilterChip(Filter.noReservation, '예약없이'),
-                    ...ProgramType.values.map(
-                      (type) => _buildMapFilterChip(type.filter, type.label),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          )
-        else
-          Positioned(
-            left: 20.w,
-            top: 70.h,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: widget.onBack,
-              child: Container(
-                width: 48.w,
-                height: 48.w,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.white,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF10110F).withValues(alpha: 0.1),
-                      offset: const Offset(0, 4),
-                      blurRadius: 12,
-                    ),
-                  ],
-                ),
-                child: SvgPicture.asset(
-                  'assets/icons/arrow_left-small.svg',
-                  width: 24.w,
-                  height: 24.h,
-                  colorFilter: const ColorFilter.mode(
-                    AppColors.gray900,
-                    BlendMode.srcIn,
-                  ),
-                ),
-              ),
-            ),
-          ),
+        _buildMapControls(),
         if (!_isProgramFocusMode &&
             _showSearchHereButton &&
             layout.showLocationControls)

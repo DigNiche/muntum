@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:muntum/components/content_skeleton.dart';
+import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/api/token_store.dart';
 import 'package:muntum/constants/border_radius.dart';
 import 'package:muntum/constants/colors.dart';
@@ -224,7 +225,7 @@ class _SearchScreenState extends State<SearchScreen> {
                             final keywords = snapshot.data ?? const <String>[];
                             if (snapshot.connectionState !=
                                 ConnectionState.done) {
-                              return const PageLoadingSkeleton.rows();
+                              return const KeywordChipsSkeleton();
                             }
                             if (keywords.isEmpty) {
                               return Center(
@@ -643,7 +644,19 @@ class _SearchScreenState extends State<SearchScreen> {
         builder: (context) {
           final results = _searchResults;
           if (_isLoadingSearch && results.isEmpty) {
-            return const PageLoadingSkeleton.programs();
+            return SkeletonPage(
+              padding: EdgeInsets.symmetric(vertical: 10.h, horizontal: 20.w),
+              child: Column(
+                children: [
+                  SkeletonTextLine(
+                    style: AppTypography.headline2,
+                    fraction: .35,
+                  ),
+                  SizedBox(height: 16.h),
+                  ProgramListSkeleton(spacing: 16.h),
+                ],
+              ),
+            );
           }
           if (results.isEmpty) {
             return Center(

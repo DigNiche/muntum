@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:muntum/components/content_skeleton.dart';
+import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/api/api_exception.dart';
 import 'package:muntum/components/appbar.dart';
 import 'package:muntum/components/filter_chip.dart';
@@ -547,7 +547,12 @@ class _ProgramManageScreenState extends State<ProgramManageScreen> {
     }
     final visiblePrograms = _visiblePrograms;
     if (_isLoading && _programs.isEmpty) {
-      return const PageLoadingSkeleton.programs();
+      return ListLayoutSkeleton(
+        type: SkeletonListType.managerProgram,
+        showCount: !_searchMode,
+        spacing: 10.h,
+        padding: EdgeInsets.fromLTRB(20.w, 10.h, 20.w, 40.h),
+      );
     }
 
     if (_errorMessage != null && _programs.isEmpty) {
@@ -587,7 +592,9 @@ class _ProgramManageScreenState extends State<ProgramManageScreen> {
             return _isLoadingMore
                 ? Padding(
                     padding: EdgeInsets.symmetric(vertical: 20.h),
-                    child: const ProgramListSkeleton(count: 1),
+                    child: const ListItemLayoutSkeleton(
+                      type: SkeletonListType.managerProgram,
+                    ),
                   )
                 : const SizedBox.shrink();
           }

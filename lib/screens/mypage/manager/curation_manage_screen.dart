@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
-import 'package:muntum/components/content_skeleton.dart';
+import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/api/api_exception.dart';
 import 'package:muntum/components/appbar.dart';
 import 'package:muntum/constants/colors.dart';
@@ -169,7 +169,11 @@ class _CurationManageScreenState extends State<CurationManageScreen> {
               child: ColoredBox(
                 color: AppColors.backgroundNormal,
                 child: _loading
-                    ? const PageLoadingSkeleton.programs()
+                    ? ListLayoutSkeleton(
+                        type: SkeletonListType.review,
+                        showAction: _selected == CurationStatus.pending,
+                        padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 24.h),
+                      )
                     : _error != null
                     ? Center(
                         child: TextButton(
@@ -214,7 +218,11 @@ class _CurationManageScreenState extends State<CurationManageScreen> {
                                 );
                               }
                               if (index == items.length) {
-                                return const ProgramListSkeleton(count: 1);
+                                return ListItemLayoutSkeleton(
+                                  type: SkeletonListType.review,
+                                  showAction:
+                                      _selected == CurationStatus.pending,
+                                );
                               }
                               return Padding(
                                 padding: EdgeInsets.only(bottom: 12.h),

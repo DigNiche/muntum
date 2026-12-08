@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:muntum/components/appbar.dart';
-import 'package:muntum/components/content_skeleton.dart';
+import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/constants/colors.dart';
 import 'package:muntum/services/terms_service.dart';
 import 'package:muntum/utils/app_toast.dart';
@@ -39,6 +39,10 @@ class TermsDetailScreen extends StatefulWidget {
 class _TermsDetailScreenState extends State<TermsDetailScreen> {
   late Future<String> _content;
 
+  bool get _usesLocalPrivacy =>
+      widget.termType == 'PRIVACY_POLICY' ||
+      widget.title.replaceAll(' ', '') == '개인정보처리방침';
+
   @override
   void initState() {
     super.initState();
@@ -46,8 +50,7 @@ class _TermsDetailScreenState extends State<TermsDetailScreen> {
   }
 
   Future<String> _loadContent() async {
-    if (widget.termType == 'PRIVACY_POLICY' ||
-        widget.title.replaceAll(' ', '') == '개인정보처리방침') {
+    if (_usesLocalPrivacy) {
       // Privacy is a notice, not a submitted agreement or invented API version.
       return rootBundle.loadString('assets/documents/privacy_policy.md');
     }
@@ -96,9 +99,13 @@ class _TermsDetailScreenState extends State<TermsDetailScreen> {
         Expanded(
           child: FutureBuilder<String>(
             future: _content,
+            initialData: _usesLocalPrivacy ? null : widget.content,
             builder: (context, snapshot) {
-              if (snapshot.connectionState != ConnectionState.done) {
-                return const PageLoadingSkeleton.detail();
+              if (!snapshot.hasData &&
+                  snapshot.connectionState != ConnectionState.done) {
+                return _usesLocalPrivacy
+                    ? const SizedBox.shrink()
+                    : const DocumentSkeleton();
               }
               if (snapshot.hasError) {
                 return Center(

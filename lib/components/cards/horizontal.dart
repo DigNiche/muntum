@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:muntum/components/animated_scrap_icon.dart';
 import 'package:muntum/components/program_ended_badge.dart';
+import 'package:muntum/components/program_ended_overlay.dart';
 import 'package:muntum/components/program_curator_badge.dart';
 import 'package:muntum/constants/border_radius.dart';
 import 'package:muntum/constants/colors.dart';
@@ -97,8 +98,7 @@ class _HorizontalCardImage extends StatelessWidget {
                 ),
               ),
             ),
-            if (program.isEnded)
-              ColoredBox(color: AppColors.white.withValues(alpha: 0.3)),
+            if (program.isEnded) const ProgramEndedOverlay(),
             if (program.hasCurator)
               Positioned(
                 left: 8.w,

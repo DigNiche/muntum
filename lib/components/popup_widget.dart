@@ -11,6 +11,7 @@ Future<void> showPopupWidget({
   required String description,
   required String text1,
   required String text2,
+  int? descriptionMaxLines = 2,
   Color? text2Color,
   required VoidCallback? onText1Tap,
   required VoidCallback? onText2Tap,
@@ -47,7 +48,7 @@ Future<void> showPopupWidget({
                         color: AppColors.gray700,
                       ),
                       textAlign: TextAlign.center,
-                      maxLines: 2,
+                      maxLines: descriptionMaxLines,
                     ),
                   ],
                 ),
@@ -88,6 +89,7 @@ Future<bool> showConfirmationPopupWidget({
   required String title,
   required String description,
   required String confirmText,
+  int? descriptionMaxLines = 2,
   Color confirmColor = AppColors.black,
 }) async {
   var confirmed = false;
@@ -95,6 +97,7 @@ Future<bool> showConfirmationPopupWidget({
     context: context,
     title: title,
     description: description,
+    descriptionMaxLines: descriptionMaxLines,
     text1: '취소',
     text2: confirmText,
     text2Color: confirmColor,

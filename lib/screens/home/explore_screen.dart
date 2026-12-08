@@ -5,12 +5,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:muntum/components/page_header.dart';
-import 'package:muntum/components/content_skeleton.dart';
+import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/constants/colors.dart';
 import 'package:muntum/constants/typography.dart';
 import 'package:muntum/models/program_model.dart';
 import 'package:muntum/utils/program_card_layout.dart';
 import 'package:muntum/screens/home/components/explore_taste_section.dart';
+import 'package:muntum/screens/home/components/guest_taste_teaser.dart';
 import 'package:muntum/screens/home/components/program_type_tabs.dart';
 import 'package:muntum/screens/home/components/section_header.dart';
 import 'package:muntum/screens/home/components/two_row_horizontal_card_carousel.dart';
@@ -19,11 +20,24 @@ import 'package:muntum/screens/home/search_screen.dart';
 import 'package:muntum/screens/home/see_more_screen.dart';
 import 'package:muntum/services/analytics_service.dart';
 import 'package:muntum/services/program_service.dart';
+import 'package:muntum/services/guest_taste_service.dart';
+import 'package:muntum/stores/auth_state.dart';
 
 class ExploreScreen extends StatefulWidget {
   final bool isActive;
 
-  const ExploreScreen({super.key, required this.isActive});
+  /// The public collection data source, optionally replaced in widget tests.
+  final ProgramService? programService;
+
+  /// The guest teaser data source; signed-in users never load it.
+  final GuestTasteService? guestTasteService;
+
+  const ExploreScreen({
+    super.key,
+    required this.isActive,
+    this.programService,
+    this.guestTasteService,
+  });
 
   @override
   State<ExploreScreen> createState() => _ExploreScreenState();
@@ -33,6 +47,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
   static const double _collectionProgramsHeight = 370;
 
   Future<_ExplorePrograms>? _programsFuture;
+  Future<List<GuestTasteRecommendation>>? _guestRecommendations;
+  late final ProgramService _programService;
+  late final GuestTasteService _guestTasteService;
+  late bool _loggedIn;
   Filter? _selectedCollectionFilter;
   List<ProgramModel> _filteredCollectionPrograms = const [];
   bool _isLoadingCollection = false;
@@ -41,6 +59,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
   @override
   void initState() {
     super.initState();
+    _programService = widget.programService ?? ProgramService();
+    _guestTasteService = widget.guestTasteService ?? GuestTasteService();
+    _loggedIn = AuthState.instance.isLoggedIn;
+    AuthState.instance.addListener(_handleAuthChange);
     if (widget.isActive) _activate();
   }
 
@@ -52,7 +74,51 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   void _activate() {
     _programsFuture ??= _loadPrograms();
+    if (!_loggedIn) _guestRecommendations = _guestTasteService.load();
     unawaited(AnalyticsService.instance.logHomeTabView('explore'));
+  }
+
+  void _handleAuthChange() {
+    final loggedIn = AuthState.instance.isLoggedIn;
+    if (_loggedIn == loggedIn) return;
+    setState(() {
+      _loggedIn = loggedIn;
+      _guestRecommendations = !loggedIn && widget.isActive
+          ? _guestTasteService.load()
+          : null;
+    });
+  }
+
+  void _refreshGuestRecommendations() {
+    if (!mounted || _loggedIn || !widget.isActive) return;
+    final recommendations = _guestTasteService.load();
+    setState(() {
+      _guestRecommendations = recommendations;
+    });
+  }
+
+  @override
+  void dispose() {
+    AuthState.instance.removeListener(_handleAuthChange);
+    super.dispose();
+  }
+
+  Widget? _buildGuestTeaser() {
+    final recommendations = _guestRecommendations;
+    if (_loggedIn || recommendations == null) return null;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20.w, 0, 20.w, 48.h),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: GuestTasteTeaser(
+            recommendations: recommendations,
+            isActive: widget.isActive,
+            onReenter: _refreshGuestRecommendations,
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _selectCollectionFilter(Filter? filter) async {
@@ -67,7 +133,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     if (filter == null) return;
 
     try {
-      final page = await ProgramService().fetchHotKeywordPrograms(
+      final page = await _programService.fetchHotKeywordPrograms(
         programType: ProgramType.fromFilter(filter),
         includeEnded: false,
         size: 8,
@@ -84,8 +150,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
     }
   }
 
-  Widget _buildCollectionPrograms(List<ProgramModel> allPrograms) {
-    if (_isLoadingCollection) {
+  Widget _buildCollectionPrograms(
+    List<ProgramModel> allPrograms, {
+    bool loading = false,
+  }) {
+    if (_isLoadingCollection ||
+        (loading && _selectedCollectionFilter == null)) {
       return SizedBox(
         height: _collectionProgramsHeight.h,
         child: _buildExploreCollectionSkeleton(),
@@ -105,7 +175,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   Future<_ExplorePrograms> _loadPrograms() async {
-    final service = ProgramService();
+    final service = _programService;
     final results = await Future.wait([
       service.fetchBannerPrograms(),
       service.fetchHotKeywordPrograms(includeEnded: false, size: 8),
@@ -170,17 +240,25 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   return ListView(
                     padding: EdgeInsets.zero,
                     children: [
-                      if (_programsFuture != null) const ExploreTasteSection(),
-                      SizedBox(height: 32.h),
-                      Divider(
-                        height: 8.h,
-                        thickness: 8.h,
-                        color: AppColors.lineNormal,
+                      if (_loggedIn) ...[
+                        if (_programsFuture != null)
+                          const ExploreTasteSection(),
+                        SizedBox(height: 32.h),
+                        Divider(
+                          height: 8.h,
+                          thickness: 8.h,
+                          color: AppColors.lineNormal,
+                        ),
+                      ],
+                      // The page header and section heading already provide
+                      // padding. Keep the guest's first heading at the Figma gap.
+                      SizedBox(height: (_loggedIn ? 24 : 6).h),
+                      _buildProgramSections(
+                        context,
+                        data,
+                        loading:
+                            snapshot.connectionState == ConnectionState.waiting,
                       ),
-                      SizedBox(height: 24.h),
-                      if (data != null) _buildProgramSections(context, data),
-                      if (snapshot.connectionState == ConnectionState.waiting)
-                        _buildExploreCollectionSkeleton(),
                     ],
                   );
                 },
@@ -192,38 +270,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
-  Widget _buildExploreCollectionSkeleton() {
-    return Semantics(
-      label: '프로그램 불러오는 중',
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 20.w),
-        child: Row(
-          spacing: 12.w,
-          children: List.generate(
-            2,
-            (_) => Expanded(
-              child: Column(
-                spacing: 8.h,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SkeletonBlock(
-                    width: double.infinity,
-                    height: 200.h,
-                    radius: 8.r,
-                  ),
-                  SkeletonBlock(width: 120.w, height: 16.h),
-                  SkeletonBlock(width: 85.w, height: 12.h),
-                  SkeletonBlock(width: 105.w, height: 12.h),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _buildExploreCollectionSkeleton() => const ProgramCarouselSkeleton();
 
-  Widget _buildProgramSections(BuildContext context, _ExplorePrograms data) {
+  Widget _buildProgramSections(
+    BuildContext context,
+    _ExplorePrograms? data, {
+    required bool loading,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -247,20 +300,27 @@ class _ExploreScreenState extends State<ExploreScreen> {
           onSelected: _selectCollectionFilter,
         ),
         SizedBox(height: 16.h),
-        _buildCollectionPrograms(data.all),
+        _buildCollectionPrograms(data?.all ?? const [], loading: loading),
+        ?_buildGuestTeaser(),
         const SectionHeader1(text: '🔥인기 있는', buttonName: ''),
         SizedBox(height: 8.h),
-        TwoRowHorizontalCardCarousel(
-          programs: data.hot,
-          entrySource: 'all_hot',
-        ),
-        if (data.banners.isNotEmpty) ...[
+        if (loading)
+          const HotProgramsSkeleton()
+        else
+          TwoRowHorizontalCardCarousel(
+            programs: data?.hot ?? const [],
+            entrySource: 'all_hot',
+          ),
+        if (loading || data?.banners.isNotEmpty == true) ...[
           const SectionHeader1(text: '✨새롭게 소개된', buttonName: ''),
           SizedBox(height: 8.h),
-          VerticalCardCarousel(
-            programs: data.banners,
-            entrySource: 'explore_newly_introduced',
-          ),
+          if (loading)
+            const ProgramCarouselSkeleton()
+          else
+            VerticalCardCarousel(
+              programs: data?.banners ?? const [],
+              entrySource: 'explore_newly_introduced',
+            ),
         ],
         SectionHeader1(
           text: '⏰ 이번달에 끝나는',
@@ -276,10 +336,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
           },
         ),
         SizedBox(height: 8.h),
-        VerticalCardCarousel(
-          programs: data.closingSoon,
-          entrySource: 'all_closing_soon',
-        ),
+        if (loading)
+          const ProgramCarouselSkeleton()
+        else
+          VerticalCardCarousel(
+            programs: data?.closingSoon ?? const [],
+            entrySource: 'all_closing_soon',
+          ),
       ],
     );
   }

@@ -60,6 +60,10 @@ class ApiEndpoints {
   static const programs = '/api/v1/programs';
   static const programsHot = '/api/v1/programs/hot';
   static const programsHotKeywords = '/api/v1/programs/hot-keywords';
+  static const programsMostSelectedTastes =
+      '/api/v1/programs/most-selected-tastes';
+  static const programsMostSelectedTastesRandom =
+      '/api/v1/programs/most-selected-tastes-random';
   static const programsClosingSoon = '/api/v1/programs/closing-soon';
   static const programsMap = '/api/v1/programs/map';
   static const programsNearby = '/api/v1/programs/nearby';

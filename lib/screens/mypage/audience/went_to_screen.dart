@@ -168,7 +168,10 @@ class _WentToScreenState extends State<WentToScreen> {
 
   Widget _buildPrograms(_ReactionProgramsState state) {
     if (state.isLoading && state.programs.isEmpty) {
-      return const PageLoadingSkeleton.programs();
+      return PageLoadingSkeleton.programs(
+        padding: EdgeInsets.fromLTRB(20.w, 24.h, 20.w, 32.h),
+        spacing: 16.h,
+      );
     }
     if (state.errorMessage != null && state.programs.isEmpty) {
       return Center(

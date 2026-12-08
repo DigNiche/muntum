@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:muntum/components/content_skeleton.dart';
+import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/components/appbar.dart';
 import 'package:muntum/constants/colors.dart';
 import 'package:muntum/constants/typography.dart';
@@ -76,7 +76,11 @@ class _CuratorApplicationHistoryScreenState
               future: _applicationsFuture,
               builder: (context, snapshot) {
                 if (snapshot.connectionState != ConnectionState.done) {
-                  return const PageLoadingSkeleton.rows();
+                  return ListLayoutSkeleton(
+                    type: SkeletonListType.applicationHistory,
+                    padding: EdgeInsets.fromLTRB(20.w, 0, 20.w, 40.h),
+                    spacing: 1,
+                  );
                 }
                 if (snapshot.hasError) {
                   return _HistoryMessage(

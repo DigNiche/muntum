@@ -358,7 +358,9 @@ class _SeeMoreScreenState extends State<SeeMoreScreen> {
                                     const ProgramListSkeleton(count: 1),
                                   ],
                                   if (_isLoading && programs.isEmpty)
-                                    const ProgramListSkeleton(),
+                                    ProgramListSkeleton(
+                                      spacing: _isTaste ? 20.h : 16.h,
+                                    ),
                                 ]),
                               ),
                             ),

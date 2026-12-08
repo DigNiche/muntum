@@ -4,7 +4,8 @@ import 'package:material_ui/material_ui.dart' hide FilterChip;
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:muntum/components/content_skeleton.dart';
+import 'package:muntum/components/layout_skeletons.dart';
+import 'package:muntum/stores/auth_state.dart';
 import 'package:muntum/api/api_exception.dart';
 import 'package:muntum/api/api_response.dart';
 import 'package:muntum/api/token_store.dart';
@@ -562,12 +563,12 @@ class _MyNicheScreenState extends State<MyNicheScreen> {
   Widget _buildContent() {
     return FutureBuilder<bool>(
       future: _isLoggedInFuture,
+      initialData: AuthState.instance.isLoggedIn,
       builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const PageLoadingSkeleton.programs();
-        }
         if (snapshot.data != true) return _buildGuestContent();
-        return _buildAuthenticatedContent();
+        return _buildAuthenticatedContent(
+          loading: snapshot.connectionState != ConnectionState.done,
+        );
       },
     );
   }
@@ -618,7 +619,7 @@ class _MyNicheScreenState extends State<MyNicheScreen> {
     );
   }
 
-  Widget _buildAuthenticatedContent() {
+  Widget _buildAuthenticatedContent({bool loading = false}) {
     return Column(
       children: [
         FilterList(
@@ -630,14 +631,14 @@ class _MyNicheScreenState extends State<MyNicheScreen> {
             ...ProgramType.values.map((type) => _buildFilterChip(type.label)),
           ],
         ),
-        Expanded(child: _buildProgramArea()),
+        Expanded(child: _buildProgramArea(loading: loading)),
       ],
     );
   }
 
-  Widget _buildProgramArea() {
-    if (_isLoadingPrograms && _programs.isEmpty) {
-      return const PageLoadingSkeleton.programs();
+  Widget _buildProgramArea({bool loading = false}) {
+    if ((loading || _isLoadingPrograms) && _programs.isEmpty) {
+      return const TasteCarouselSkeleton();
     }
     if (_programs.isEmpty) return _buildEmptyPrograms();
 

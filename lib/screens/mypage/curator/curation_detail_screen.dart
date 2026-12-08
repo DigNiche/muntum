@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:muntum/components/content_skeleton.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:muntum/api/api_exception.dart';
 import 'package:muntum/components/appbar.dart';
@@ -65,7 +64,7 @@ class _CurationDetailScreenState extends State<CurationDetailScreen> {
   }
 
   Future<void> _refreshDetail() async {
-    if (_curation.id.isEmpty) return;
+    if (_curation.id.isEmpty || _isRefreshingDetail) return;
     setState(() {
       _isRefreshingDetail = true;
       _detailError = null;
@@ -170,11 +169,6 @@ class _CurationDetailScreenState extends State<CurationDetailScreen> {
               child: ListView(
                 padding: EdgeInsets.only(bottom: 28.h),
                 children: [
-                  if (_isRefreshingDetail)
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(20.w, 12.h, 20.w, 4.h),
-                      child: const TextListSkeleton(count: 1),
-                    ),
                   if (_detailError != null)
                     _DetailLoadError(
                       message: _detailError!,

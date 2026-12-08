@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:muntum/components/content_skeleton.dart';
+import 'package:muntum/components/layout_skeletons.dart';
+import 'package:muntum/components/program_ended_overlay.dart';
+import 'package:muntum/components/program_ended_badge.dart';
 import 'package:muntum/api/api_response.dart';
 import 'package:muntum/constants/border_radius.dart';
 import 'package:muntum/constants/colors.dart';
@@ -235,7 +237,15 @@ class _WentToRecordsViewState extends State<WentToRecordsView> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading && !_hasLoaded) {
-      return const PageLoadingSkeleton.rows();
+      return const SkeletonPage(
+        child: Column(
+          children: [
+            VisitRecordSkeleton(),
+            VisitRecordSkeleton(),
+            VisitRecordSkeleton(),
+          ],
+        ),
+      );
     }
     if (_errorMessage != null && _records.isEmpty) {
       return _WentToMessage(
@@ -260,7 +270,7 @@ class _WentToRecordsViewState extends State<WentToRecordsView> {
           if (index == _records.length) {
             return Padding(
               padding: EdgeInsets.symmetric(vertical: 16.h),
-              child: const TextListSkeleton(count: 1),
+              child: const VisitRecordSkeleton(),
             );
           }
           return _WentToRecordCard(
@@ -326,9 +336,22 @@ class _WentToRecordCard extends StatelessWidget {
                           child: SizedBox(
                             width: 40.w,
                             height: 53.h,
-                            child: record.program.images.isEmpty
-                                ? const ColoredBox(color: AppColors.gray200)
-                                : record.program.images.first,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                record.program.images.isEmpty
+                                    ? const ColoredBox(color: AppColors.gray200)
+                                    : record.program.images.first,
+                                if (record.program.isEnded)
+                                  const ProgramEndedOverlay(),
+                                if (record.program.isEnded)
+                                  Positioned(
+                                    left: 4.w,
+                                    top: 4.h,
+                                    child: const ProgramEndedBadge(),
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -372,7 +395,9 @@ class _WentToRecordCard extends StatelessWidget {
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppTypography.headline1.copyWith(
-                                  color: AppColors.gray900,
+                                  color: record.program.isEnded
+                                      ? AppColors.gray800
+                                      : AppColors.gray900,
                                 ),
                               ),
                             ),

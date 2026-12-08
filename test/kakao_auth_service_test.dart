@@ -60,6 +60,32 @@ void main() {
     expect(request.token, 'account-access-token');
   });
 
+  test(
+    'withdrawal requires a fresh account login rather than Talk auto-login',
+    () async {
+      final client = _Client();
+      final request = await KakaoAuthService(
+        client: client,
+      ).authorizeForWithdrawal();
+      expect(client.calls, ['reauthenticate']);
+      expect(request.provider, SocialAuthProvider.kakao);
+      expect(request.token, 'fresh-withdrawal-token');
+    },
+  );
+
+  test(
+    'withdrawal reauthentication cancellation never falls back to normal login',
+    () async {
+      final client = _Client()
+        ..accountError = PlatformException(code: 'CANCELED');
+      await expectLater(
+        KakaoAuthService(client: client).authorizeForWithdrawal(),
+        throwsA(isA<KakaoLoginCanceledException>()),
+      );
+      expect(client.calls, ['reauthenticate']);
+    },
+  );
+
   test('falls back to account login when Talk cannot authorize', () async {
     final client = _Client()
       ..talkError = PlatformException(code: 'OPEN_URL_ERROR');
@@ -217,5 +243,12 @@ class _Client extends KakaoAuthClient {
     calls.add('account');
     if (accountError != null) throw accountError!;
     return 'account-access-token';
+  }
+
+  @override
+  Future<String> reauthenticateWithAccount() async {
+    calls.add('reauthenticate');
+    if (accountError != null) throw accountError!;
+    return 'fresh-withdrawal-token';
   }
 }

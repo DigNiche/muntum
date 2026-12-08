@@ -2,6 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muntum/api/api_response.dart';
+import 'package:muntum/components/program_ended_overlay.dart';
+import 'package:muntum/components/program_ended_badge.dart';
+import 'package:muntum/constants/colors.dart';
 import 'package:muntum/models/program_model.dart';
 import 'package:muntum/models/program_reaction.dart';
 import 'package:muntum/screens/bookmark/components/went_to_records_view.dart';
@@ -25,6 +28,49 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  for (final ended in [true, false]) {
+    testWidgets(
+      'visit program ended=$ended keeps record text and edit interaction intact',
+      (tester) async {
+        await pumpRecords(tester, _ReactionService()..ended = ended);
+        final badge = find.byType(ProgramEndedBadge);
+        expect(badge, ended ? findsOneWidget : findsNothing);
+        if (ended) {
+          final image = tester.getRect(
+            find.byKey(const ValueKey('visit-program-image-program-id')),
+          );
+          final badgeRect = tester.getRect(badge);
+          expect(badgeRect.left, closeTo(image.left + 4, .01));
+          expect(badgeRect.top, closeTo(image.top + 4, .01));
+          expect(image.contains(badgeRect.bottomRight), isTrue);
+        }
+        expect(
+          find.byType(ProgramEndedOverlay),
+          ended ? findsOneWidget : findsNothing,
+        );
+        expect(
+          tester.widget<Text>(find.text('전시')).style!.color,
+          ended ? AppColors.gray800 : AppColors.gray900,
+        );
+        expect(
+          tester.widget<Text>(find.text('첫 기록')).style!.color,
+          AppColors.gray900,
+        );
+        expect(
+          tester.widget<Text>(find.text('좋았어요')).style!.color,
+          AppColors.gray900,
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('edit-visit-comment-program-id')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('기록 남기기'), findsOneWidget);
+        expect(find.byType(ProgramDetailScreen), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
   for (final reaction in ProgramReaction.values) {
@@ -207,6 +253,7 @@ void main() {
 }
 
 class _ReactionService extends ProgramReactionService {
+  bool ended = false;
   ProgramReaction reaction = ProgramReaction.like;
   String comment = '첫 기록';
   String? lastComment;
@@ -220,7 +267,11 @@ class _ReactionService extends ProgramReactionService {
     return PageResponse.fromList(
       reaction == this.reaction
           ? [
-              ProgramModel.fromJson({'id': 'program-id', 'title': '전시'}),
+              ProgramModel.fromJson({
+                'id': 'program-id',
+                'title': '전시',
+                'ended': ended,
+              }),
             ]
           : <ProgramModel>[],
     );

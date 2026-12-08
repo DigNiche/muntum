@@ -1,4 +1,4 @@
-import 'package:muntum/components/content_skeleton.dart';
+import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/components/author_profile.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:muntum/components/profile_avatar.dart';
@@ -244,8 +244,19 @@ class _WrittenProgramListState extends State<WrittenProgramList> {
   Widget _buildSliverBody() {
     if (_isLoading) {
       return SliverPadding(
-        padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 16.h),
-        sliver: const SliverToBoxAdapter(child: ProgramListSkeleton()),
+        padding: EdgeInsets.zero,
+        sliver: SliverToBoxAdapter(
+          child: ListLayoutSkeleton(
+            type: _selectedTab == _CurationTab.status
+                ? SkeletonListType.curationStatus
+                : SkeletonListType.curationPost,
+            showAction: _statusFilter == _StatusFilter.changesRequested,
+            padding: _selectedTab == _CurationTab.status
+                ? EdgeInsets.symmetric(horizontal: 20.w)
+                : EdgeInsets.zero,
+            count: 2,
+          ),
+        ),
       );
     }
     if (_errorMessage != null) {

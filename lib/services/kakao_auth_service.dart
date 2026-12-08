@@ -5,13 +5,17 @@ import 'package:muntum/models/auth_models.dart';
 
 class KakaoAuthClient {
   Future<bool> isTalkInstalled() async {
+    _ensureConfigured();
+    return kakao.isKakaoTalkInstalled();
+  }
+
+  void _ensureConfigured() {
     if (!KakaoConfig.isConfigured) {
       throw const KakaoLoginException(
         code: 'KAKAO_NOT_CONFIGURED',
         message: '카카오 로그인 설정이 준비되지 않았어요.',
       );
     }
-    return kakao.isKakaoTalkInstalled();
   }
 
   Future<String> loginWithTalk() async =>
@@ -19,6 +23,13 @@ class KakaoAuthClient {
 
   Future<String> loginWithAccount() async =>
       (await kakao.UserApi.instance.loginWithKakaoAccount()).accessToken;
+
+  Future<String> reauthenticateWithAccount() async {
+    _ensureConfigured();
+    return (await kakao.UserApi.instance.loginWithKakaoAccount(
+      prompts: [kakao.Prompt.login],
+    )).accessToken;
+  }
 }
 
 class KakaoAuthService {
@@ -27,9 +38,17 @@ class KakaoAuthService {
 
   final KakaoAuthClient _client;
 
-  Future<SocialLoginRequest> authorize() async {
+  Future<SocialLoginRequest> authorize() => _authorize(_requestAccessToken);
+
+  /// Requires a fresh account login instead of reusing a browser or SDK session.
+  Future<SocialLoginRequest> authorizeForWithdrawal() =>
+      _authorize(_client.reauthenticateWithAccount);
+
+  Future<SocialLoginRequest> _authorize(
+    Future<String> Function() requestAccessToken,
+  ) async {
     try {
-      final token = await _requestAccessToken();
+      final token = await requestAccessToken();
       if (token.trim().isEmpty) {
         throw const KakaoLoginException(
           code: 'KAKAO_TOKEN_MISSING',

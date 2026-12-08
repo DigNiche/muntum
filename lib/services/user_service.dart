@@ -103,4 +103,12 @@ class UserService {
       },
     );
   }
+
+  Future<void> withdrawWithKakao({required String token}) async {
+    await _client.post(
+      ApiEndpoints.me,
+      authorized: true,
+      body: {'token': token},
+    );
+  }
 }

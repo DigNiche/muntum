@@ -3,7 +3,7 @@ import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:muntum/components/appbar.dart';
 import 'package:muntum/components/button_solid.dart';
-import 'package:muntum/components/content_skeleton.dart';
+import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/constants/colors.dart';
 import 'package:muntum/constants/typography.dart';
 import 'package:muntum/data/report_place_search_repository.dart';
@@ -270,7 +270,11 @@ class _SearchResultBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (isSearching) {
-      return const PageLoadingSkeleton.rows();
+      return ListLayoutSkeleton(
+        type: SkeletonListType.place,
+        padding: EdgeInsets.fromLTRB(20.w, 20.h, 20.w, 20.h),
+        spacing: 18.h,
+      );
     }
 
     if (hasNoResult) {

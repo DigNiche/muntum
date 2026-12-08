@@ -280,7 +280,18 @@ class _KeywordChangeScreenState extends State<KeywordChangeScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (_isLoading)
-                    SkeletonBlock(width: 110.w, height: 18.h)
+                    Row(
+                      children: [
+                        Text(
+                          '내 키워드',
+                          style: AppTypography.headline2.copyWith(
+                            color: AppColors.gray900,
+                          ),
+                        ),
+                        SizedBox(width: 6.w),
+                        SkeletonBlock(width: 36.w, height: 18.h),
+                      ],
+                    )
                   else
                     Text(
                       isEdit
