@@ -1,30 +1,46 @@
 import 'dart:async';
-import 'dart:math' as math;
-
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:muntum/components/content_skeleton.dart';
 import 'package:muntum/components/page_header.dart';
 import 'package:muntum/constants/colors.dart';
 import 'package:muntum/constants/typography.dart';
+import 'package:muntum/data/feed_preview_data.dart';
+import 'package:muntum/models/feed_content.dart';
+import 'package:muntum/screens/home/components/feed/curator_feed_card.dart';
+import 'package:muntum/screens/home/components/feed/editor_pick_carousel.dart';
+import 'package:muntum/screens/home/editor_pick_detail_screen.dart';
+import 'package:muntum/screens/home/editor_pick_list_screen.dart';
 import 'package:muntum/screens/home/search_screen.dart';
 import 'package:muntum/services/analytics_service.dart';
 
-/// Shows the feed layout while its editor content endpoints are unavailable.
+/// Renders supplied feed data without fetching editor or curator content.
 class FeedScreen extends StatefulWidget {
-  /// Creates the feed independently of the Explore data requests.
-  const FeedScreen({super.key, required this.isActive});
+  /// Creates the feed with Figma fixtures until an API adapter supplies data.
+  const FeedScreen({
+    super.key,
+    required this.isActive,
+    this.editorPicks = FeedPreviewData.editorPicks,
+    this.curatorPosts = FeedPreviewData.curatorPosts,
+  });
 
   /// Whether the feed tab is selected.
   final bool isActive;
+
+  /// The ordered picks, shared by carousel, list, and detail.
+  final List<EditorPickData> editorPicks;
+
+  /// The read-only curator notes.
+  final List<CuratorFeedPostData> curatorPosts;
 
   @override
   State<FeedScreen> createState() => _FeedScreenState();
 }
 
 class _FeedScreenState extends State<FeedScreen> {
+  bool _showPickList = false;
+
   @override
   void initState() {
     super.initState();
@@ -41,199 +57,96 @@ class _FeedScreenState extends State<FeedScreen> {
     unawaited(AnalyticsService.instance.logHomeTabView('all'));
   }
 
+  void _openPick(EditorPickData pick) {
+    // The list stays in the tab shell; the detail intentionally covers it.
+    Navigator.of(context, rootNavigator: true).push<void>(
+      MaterialPageRoute(builder: (_) => EditorPickDetailScreen(pick: pick)),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
-    return AnnotatedRegion<SystemUiOverlayStyle>(
+  Widget build(BuildContext context) => PopScope(
+    canPop: !widget.isActive || !_showPickList,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop && widget.isActive && _showPickList) {
+        setState(() => _showPickList = false);
+      }
+    },
+    child: AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: Brightness.dark,
         statusBarBrightness: Brightness.light,
       ),
-      child: ColoredBox(
-        color: AppColors.white,
-        child: Column(
-          children: [
-            SizedBox(height: MediaQuery.paddingOf(context).top),
-            PageHeader(
-              title: Text(
-                '피드',
-                style: AppTypography.title2.copyWith(color: AppColors.gray900),
-              ),
-              icon: GestureDetector(
-                onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => const SearchScreen()),
-                ),
-                child: SvgPicture.asset(
-                  'assets/icons/search.svg',
-                  width: 24.w,
-                  height: 24.w,
-                  colorFilter: const ColorFilter.mode(
-                    AppColors.gray900,
-                    BlendMode.srcIn,
-                  ),
-                ),
-              ),
-            ),
-            Expanded(
-              child: ListView(
-                padding: EdgeInsets.zero,
+      child: _showPickList
+          ? EditorPickListScreen(
+              picks: widget.editorPicks,
+              onBack: () => setState(() => _showPickList = false),
+              onPickTap: _openPick,
+            )
+          : ColoredBox(
+              color: AppColors.white,
+              child: Column(
                 children: [
-                  const _EditorPickPlaceholder(),
-                  SizedBox(height: 24.h),
-                  Divider(
-                    height: 8.h,
-                    thickness: 8.h,
-                    color: AppColors.lineNormal,
-                  ),
-                  const _EditorNotePlaceholder(),
-                  const Divider(height: 1, color: AppColors.lineNormal),
-                  const _EditorNotePlaceholder(),
-                  const Divider(height: 1, color: AppColors.lineNormal),
-                  const _EditorNotePlaceholder(hasImages: false),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _EditorPickPlaceholder extends StatelessWidget {
-  const _EditorPickPlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    final cardWidth = math.min(330.w, 520.0);
-    final cardHeight = cardWidth * 248 / 330;
-    return SizedBox(
-      height: cardHeight,
-      child: ListView(
-        padding: EdgeInsets.symmetric(horizontal: 20.w),
-        scrollDirection: Axis.horizontal,
-        children: [
-          for (var index = 0; index < 2; index++) ...[
-            SkeletonBlock(
-              key: ValueKey('editor-pick-placeholder-$index'),
-              width: cardWidth,
-              height: cardHeight,
-              radius: 10.r,
-            ),
-            SizedBox(width: 16.w),
-          ],
-          SizedBox(
-            width: 160.w,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 48.r,
-                  height: 48.r,
-                  decoration: const BoxDecoration(
-                    color: AppColors.gray100,
-                    shape: BoxShape.circle,
-                  ),
-                  alignment: Alignment.center,
-                  child: SvgPicture.asset(
-                    'assets/icons/curator_note_next_arrow.svg',
-                    width: 16.r,
-                    height: 16.r,
-                    colorFilter: const ColorFilter.mode(
-                      AppColors.gray700,
-                      BlendMode.srcIn,
+                  SizedBox(height: MediaQuery.paddingOf(context).top),
+                  PageHeader(
+                    title: Text(
+                      '피드',
+                      style: AppTypography.title2.copyWith(
+                        color: AppColors.gray900,
+                      ),
+                    ),
+                    icon: Semantics(
+                      button: true,
+                      label: '검색',
+                      child: GestureDetector(
+                        onTap: () => Navigator.of(context, rootNavigator: true)
+                            .push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => const SearchScreen(),
+                              ),
+                            ),
+                        child: SvgPicture.asset(
+                          'assets/icons/search.svg',
+                          width: 24.w,
+                          height: 24.w,
+                          colorFilter: const ColorFilter.mode(
+                            AppColors.gray900,
+                            BlendMode.srcIn,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-                SizedBox(height: 16.h),
-                Text(
-                  '에디터픽 전체보기',
-                  textAlign: TextAlign.center,
-                  style: AppTypography.caption1.copyWith(
-                    color: AppColors.gray700,
+                  Expanded(
+                    child: ListView(
+                      key: const PageStorageKey('feed-content'),
+                      padding: EdgeInsets.only(bottom: 120.h),
+                      children: [
+                        EditorPickCarousel(
+                          picks: widget.editorPicks,
+                          onPickTap: _openPick,
+                          onSeeAll: () => setState(() => _showPickList = true),
+                        ),
+                        SizedBox(height: 24.h),
+                        Divider(
+                          height: 8.h,
+                          thickness: 8.h,
+                          color: AppColors.lineNormal,
+                        ),
+                        for (final post in widget.curatorPosts) ...[
+                          CuratorFeedCard(
+                            key: ValueKey('feed-note-${post.id}'),
+                            post: post,
+                          ),
+                          const Divider(height: 1, color: AppColors.lineNormal),
+                        ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _EditorNotePlaceholder extends StatelessWidget {
-  const _EditorNotePlaceholder({this.hasImages = true});
-
-  final bool hasImages;
-
-  @override
-  Widget build(BuildContext context) {
-    return ExcludeSemantics(
-      child: Padding(
-        key: ValueKey(
-          hasImages
-              ? 'editor-note-placeholder'
-              : 'editor-note-text-placeholder',
-        ),
-        padding: EdgeInsets.fromLTRB(20.w, 28.h, 20.w, 36.h),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              spacing: 12.w,
-              children: [
-                SkeletonBlock(width: 40.r, height: 40.h, radius: 999),
-                Column(
-                  spacing: 6.h,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SkeletonBlock(width: 48.w, height: 14.h),
-                    SkeletonBlock(width: 82.w, height: 12.h),
-                  ],
-                ),
-              ],
-            ),
-            SizedBox(height: 20.h),
-            SizedBox(
-              height: 36.h,
-              child: Column(
-                spacing: 6.h,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SkeletonBlock(width: double.infinity, height: 14.h),
-                  SkeletonBlock(width: 160.w, height: 14.h),
                 ],
               ),
             ),
-            SizedBox(height: 8.h),
-            SizedBox(
-              height: 88.h,
-              child: Column(
-                spacing: 10.h,
-                children: List.generate(
-                  4,
-                  (_) => SkeletonBlock(width: double.infinity, height: 12.h),
-                ),
-              ),
-            ),
-            if (hasImages) ...[
-              SizedBox(height: 16.h),
-              Row(
-                spacing: 8.w,
-                children: List.generate(
-                  3,
-                  (_) => SkeletonBlock(width: 80.w, height: 106.h, radius: 8.r),
-                ),
-              ),
-            ],
-            SizedBox(height: 12.h),
-            SkeletonBlock(width: double.infinity, height: 68.h, radius: 10.r),
-            SizedBox(height: 12.h),
-            SkeletonBlock(width: 34.w, height: 16.h),
-          ],
-        ),
-      ),
-    );
-  }
+    ),
+  );
 }
