@@ -22,6 +22,7 @@ class AppBarWidget extends StatelessWidget {
   final VoidCallback? onSearchTap;
   final Color? leadingColor;
   final bool searchAutofocus;
+  final String searchHintText;
 
   const AppBarWidget({
     super.key,
@@ -38,6 +39,7 @@ class AppBarWidget extends StatelessWidget {
     this.onSearchTap,
     this.leadingColor,
     this.searchAutofocus = false,
+    this.searchHintText = '새로운 곳을 발견해보세요.',
   });
 
   @override
@@ -102,6 +104,7 @@ class AppBarWidget extends StatelessWidget {
             onKeywordDeleted: onKeywordDeleted,
             onTap: onSearchTap,
             autofocus: searchAutofocus,
+            hintText: searchHintText,
           ),
         ),
       ],

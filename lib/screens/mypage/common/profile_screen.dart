@@ -20,6 +20,7 @@ import 'package:muntum/screens/mypage/manager/announcement_manage_screen.dart';
 import 'package:muntum/screens/mypage/manager/curator_application_manage_screen.dart';
 import 'package:muntum/screens/mypage/manager/curation_manage_screen.dart';
 import 'package:muntum/screens/mypage/manager/editor_pick_manage_screen.dart';
+import 'package:muntum/screens/mypage/manager/keyword_manage_screen.dart';
 import 'package:muntum/screens/mypage/manager/program_manage_screen.dart';
 import 'package:muntum/screens/mypage/manager/program_report_manage_screen.dart';
 import 'package:muntum/screens/mypage/manager/user_manage_screen.dart';
@@ -461,6 +462,15 @@ class _AdminMenuSection extends StatelessWidget {
             ProfileMenuItem(
               text: '프로그램 관리',
               onTap: () => pushToScreen(context, ProgramManageScreen()),
+            ),
+            ProfileMenuItem(
+              text: '키워드 관리',
+              onTap: () {
+                if (AuthState.instance.isLoggedIn &&
+                    AuthState.instance.isAdmin) {
+                  pushToScreen(context, const KeywordManageScreen());
+                }
+              },
             ),
             ProfileMenuItem(
               text: '에디터픽 관리',

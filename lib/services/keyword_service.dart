@@ -8,6 +8,88 @@ class KeywordService {
 
   final ApiClient _client;
 
+  /// Loads every management page so local name search includes all keywords.
+  Future<List<KeywordModel>> fetchAllManagementKeywords() async {
+    final keywords = <String, KeywordModel>{};
+    var page = 0;
+    while (true) {
+      final result = await fetchManagementKeywords(page: page);
+      final previousCount = keywords.length;
+      for (final keyword in result.content) {
+        if (keyword.id.isEmpty) throw const FormatException('키워드 ID가 없어요.');
+        keywords[keyword.id] = keyword;
+      }
+      if (!result.hasMore || result.content.isEmpty) break;
+      if (keywords.length == previousCount) {
+        throw const FormatException('키워드 목록의 다음 페이지를 확인하지 못했어요.');
+      }
+      page++;
+    }
+    return keywords.values.toList();
+  }
+
+  /// Retrieves current metadata before a name-only edit.
+  Future<KeywordModel> fetchManagementKeyword(String id) async {
+    final response = await _client.get(
+      ApiEndpoints.keyword(id),
+      authorized: true,
+    );
+    return _parseKeyword(response);
+  }
+
+  /// Registers only the name, the sole required field in deployed OpenAPI.
+  Future<KeywordModel> createManagementKeyword(String name) async {
+    final response = await _client.post(
+      ApiEndpoints.registerKeyword,
+      authorized: true,
+      body: {'name': _validatedName(name)},
+    );
+    return _parseKeyword(response);
+  }
+
+  /// Changes the name without erasing the detail's existing optional metadata.
+  Future<KeywordModel> renameManagementKeyword(
+    KeywordModel original,
+    String name,
+  ) async {
+    final response = await _client.put(
+      ApiEndpoints.keyword(original.id),
+      authorized: true,
+      body: {
+        'name': _validatedName(name),
+        if (original.type != null) 'type': original.type,
+        if (original.description != null) 'description': original.description,
+        if (original.category != null) 'categories': original.category,
+      },
+    );
+    return _parseKeyword(response);
+  }
+
+  /// Deletes a keyword after the UI has obtained explicit confirmation.
+  Future<void> deleteManagementKeyword(String id) async {
+    await _client.delete(ApiEndpoints.keyword(id), authorized: true);
+  }
+
+  String _validatedName(String value) {
+    final name = value.trim();
+    if (name.isEmpty || name.runes.length > 50) {
+      throw const FormatException('키워드는 1~50자로 입력해주세요.');
+    }
+    return name;
+  }
+
+  KeywordModel _parseKeyword(Map<String, dynamic> response) {
+    final data = response['data'];
+    if (data is! Map<String, dynamic>) {
+      throw const FormatException('키워드 처리 결과를 확인하지 못했어요. 목록을 새로고침해주세요.');
+    }
+    final keyword = KeywordModel.fromJson(data);
+    if (keyword.id.isEmpty || keyword.name.isEmpty) {
+      throw const FormatException('키워드 처리 결과를 확인하지 못했어요. 목록을 새로고침해주세요.');
+    }
+    return keyword;
+  }
+
   Future<PageResponse<KeywordModel>> fetchManagementKeywords({
     int page = 0,
     int size = 100,

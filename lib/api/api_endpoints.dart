@@ -49,6 +49,7 @@ class ApiEndpoints {
       '${managerCuration(id)}/request-changes';
 
   static const keywords = '/api/v1/keywords';
+  static const registerKeyword = '/api/v1/keywords/taste/keyword';
   static const taggedKeywords = '/api/v1/keywords/tagged';
   static const topKeywords = '/api/v1/keywords/top';
   static String keyword(String id) => '/api/v1/keywords/$id';
