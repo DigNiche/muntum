@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'dart:async';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muntum/api/api_response.dart';
@@ -7,6 +8,55 @@ import 'package:muntum/screens/mypage/manager/user_manage_screen.dart';
 import 'package:muntum/services/admin_user_service.dart';
 
 void main() {
+  for (final failSecondPage in [false, true]) {
+    testWidgets(
+      'refresh stages every filtered page before display, failure=$failSecondPage',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final service = _StagedRefreshService();
+        await tester.pumpWidget(
+          ScreenUtilPlusInit(
+            designSize: const Size(390, 844),
+            builder: (_, _) =>
+                MaterialApp(home: UserManageScreen(service: service)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('최신 가입순'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('오래된순'));
+        await tester.pumpAndSettle();
+        expect(find.text('curator-2'), findsOneWidget);
+        service.refreshing = true;
+        service.failSecondPage = failSecondPage;
+        service.secondPage = Completer<void>();
+        final refresh = tester
+            .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+            .onRefresh();
+        for (var frame = 0; frame < 5; frame++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.text('curator-2'), findsOneWidget);
+        expect(find.text('갱신-curator-2'), findsNothing);
+        expect(find.text('갱신-audience'), findsNothing);
+        service.secondPage!.complete();
+        await refresh;
+        await tester.pumpAndSettle();
+        expect(
+          find.text(failSecondPage ? 'curator-2' : '갱신-curator-2'),
+          findsOneWidget,
+        );
+        expect(
+          find.text(failSecondPage ? '갱신-curator-2' : 'curator-2'),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
   testWidgets('user management reuses filters and opens a role profile', (
     tester,
   ) async {
@@ -132,6 +182,51 @@ class _FakeAdminUserService extends AdminUserService {
       last: page == 1,
       hasPrevious: page > 0,
       hasNext: page == 0,
+    );
+  }
+}
+
+class _StagedRefreshService extends _FakeAdminUserService {
+  bool refreshing = false;
+  bool failSecondPage = false;
+  Completer<void>? secondPage;
+
+  @override
+  Future<PageResponse<AdminUserModel>> fetchUsers({
+    String? search,
+    int page = 0,
+    int size = 20,
+  }) async {
+    if (refreshing && page == 1) {
+      await secondPage?.future;
+      if (failSecondPage) throw StateError('fixture second page failure');
+    }
+    final response = await super.fetchUsers(
+      search: search,
+      page: page,
+      size: size,
+    );
+    if (!refreshing) return response;
+    return PageResponse(
+      content: response.content
+          .map(
+            (user) => AdminUserModel.fromJson({
+              'userId': user.userId,
+              'nickname': '갱신-${user.userId}',
+              'email': user.email,
+              'role': user.role,
+              'joinedAt': user.joinedAt?.toIso8601String(),
+            }),
+          )
+          .toList(),
+      page: response.page,
+      size: response.size,
+      totalElements: response.totalElements,
+      totalPages: response.totalPages,
+      first: response.first,
+      last: response.last,
+      hasPrevious: response.hasPrevious,
+      hasNext: response.hasNext,
     );
   }
 }

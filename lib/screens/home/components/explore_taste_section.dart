@@ -30,14 +30,15 @@ class ExploreTasteSection extends StatefulWidget {
   final Future<PageResponse<ProgramModel>> Function()? loadPrograms;
 
   @override
-  State<ExploreTasteSection> createState() => _ExploreTasteSectionState();
+  State<ExploreTasteSection> createState() => ExploreTasteSectionState();
 }
 
-class _ExploreTasteSectionState extends State<ExploreTasteSection>
+class ExploreTasteSectionState extends State<ExploreTasteSection>
     with AutomaticKeepAliveClientMixin {
   static const _previewLimit = 8;
   static const _sectionTitle = '내 취향 모아보기';
   Future<PageResponse<ProgramModel>>? _programs;
+  int _requestVersion = 0;
 
   @override
   bool get wantKeepAlive => true;
@@ -59,6 +60,7 @@ class _ExploreTasteSectionState extends State<ExploreTasteSection>
 
   void _handleAuthChange() {
     if (AuthState.instance.isLoggedIn == (_programs != null)) return;
+    _requestVersion++;
     final request = AuthState.instance.isLoggedIn ? _load() : null;
     setState(() {
       _programs = request;
@@ -67,10 +69,27 @@ class _ExploreTasteSectionState extends State<ExploreTasteSection>
 
   void _refresh() {
     if (!AuthState.instance.isLoggedIn) return;
+    _requestVersion++;
     final request = _load();
     setState(() {
       _programs = request;
     });
+  }
+
+  /// Fetches a preview and lets the page publish all refreshed sections together.
+  Future<VoidCallback> prepareRefresh() async {
+    final version = ++_requestVersion;
+    final result = await _load();
+    return () {
+      if (!mounted ||
+          version != _requestVersion ||
+          !AuthState.instance.isLoggedIn) {
+        return;
+      }
+      setState(() {
+        _programs = Future.value(result);
+      });
+    };
   }
 
   void _openAllPrograms() {
@@ -126,7 +145,8 @@ class _ExploreTasteSectionState extends State<ExploreTasteSection>
             FutureBuilder<PageResponse<ProgramModel>>(
               future: request,
               builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
+                if (snapshot.connectionState != ConnectionState.done &&
+                    !snapshot.hasData) {
                   return _TastePreviewFrame(
                     child: Semantics(
                       label: '추천 프로그램 불러오는 중',

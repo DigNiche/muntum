@@ -1,3 +1,4 @@
+import 'package:muntum/components/app_refresh_indicator.dart';
 import 'dart:async';
 import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/utils/user_card_layout.dart';
@@ -38,11 +39,14 @@ class _UserManageScreenState extends State<UserManageScreen> {
   late final AdminUserService _service;
 
   final List<AdminUserModel> _users = [];
+  List<AdminUserModel>? _refreshSnapshot;
+  int? _refreshTotal;
   Timer? _searchDebounce;
   int _nextPage = 0;
   int _totalElements = 0;
   bool _hasNext = true;
   bool _isLoading = false;
+  bool _hasLoaded = false;
   bool _isLoadingMore = false;
   String? _errorMessage;
   int _requestId = 0;
@@ -54,7 +58,7 @@ class _UserManageScreenState extends State<UserManageScreen> {
       _roleFilter != _UserRoleFilter.all || _joinedSort == _JoinedSort.oldest;
 
   List<AdminUserModel> get _visibleUsers {
-    final matching = _users
+    final matching = (_refreshSnapshot ?? _users)
         .where(
           (user) => switch (_roleFilter) {
             _UserRoleFilter.all => true,
@@ -105,6 +109,7 @@ class _UserManageScreenState extends State<UserManageScreen> {
 
   void _onScroll() {
     if (!_scrollController.hasClients ||
+        _refreshSnapshot != null ||
         !_hasNext ||
         _isLoadingMore ||
         _isLoading) {
@@ -115,9 +120,43 @@ class _UserManageScreenState extends State<UserManageScreen> {
     }
   }
 
-  Future<void> _refreshUsers() async {
-    await _loadUsers(reset: true);
-    if (_needsAllPages) await _loadRemainingUsers();
+  Future<void> _refreshUsers({bool preserve = false}) async {
+    if (!preserve) {
+      await _loadUsers(reset: true);
+      if (_needsAllPages) await _loadRemainingUsers();
+      return;
+    }
+    // Local filters may require several pages; publish them as one result.
+    final snapshot = List<AdminUserModel>.of(_users);
+    final total = _totalElements;
+    final nextPage = _nextPage;
+    final hasNext = _hasNext;
+    final version = _requestId + 1;
+    setState(() {
+      _refreshSnapshot = snapshot;
+      _refreshTotal = total;
+    });
+    try {
+      await _loadUsers(reset: true, preserve: true);
+      if (!mounted || version != _requestId) return;
+      if (_needsAllPages) await _loadRemainingUsers();
+      if (_errorMessage != null) throw StateError(_errorMessage!);
+    } finally {
+      if (mounted && version == _requestId) {
+        setState(() {
+          if (_errorMessage != null) {
+            _users
+              ..clear()
+              ..addAll(snapshot);
+            _totalElements = total;
+            _nextPage = nextPage;
+            _hasNext = hasNext;
+          }
+          _refreshSnapshot = null;
+          _refreshTotal = null;
+        });
+      }
+    }
   }
 
   Future<void> _loadRemainingUsers() async {
@@ -132,15 +171,20 @@ class _UserManageScreenState extends State<UserManageScreen> {
     }
   }
 
-  Future<void> _loadUsers({bool reset = false}) async {
+  Future<void> _loadUsers({bool reset = false, bool preserve = false}) async {
     if (reset) {
       _requestId += 1;
       setState(() {
         _isLoading = true;
         _errorMessage = null;
-        _nextPage = 0;
-        _hasNext = true;
-        _users.clear();
+        if (!preserve) _nextPage = 0;
+        if (!preserve) _hasNext = true;
+        if (!preserve) {
+          _refreshSnapshot = null;
+          _refreshTotal = null;
+          _users.clear();
+          _hasLoaded = false;
+        }
       });
     } else {
       if (_isLoading || _isLoadingMore || !_hasNext) return;
@@ -175,6 +219,7 @@ class _UserManageScreenState extends State<UserManageScreen> {
       if (mounted && requestId == _requestId) {
         setState(() {
           _isLoading = false;
+          _hasLoaded = true;
           _isLoadingMore = false;
         });
       }
@@ -344,7 +389,7 @@ class _UserManageScreenState extends State<UserManageScreen> {
   }
 
   Widget _buildContent() {
-    if (_isLoading && _users.isEmpty) {
+    if (_isLoading && !_hasLoaded) {
       return ListLayoutSkeleton(
         type: SkeletonListType.member,
         showCount: true,
@@ -353,26 +398,34 @@ class _UserManageScreenState extends State<UserManageScreen> {
       );
     }
 
-    if (_errorMessage != null && _users.isEmpty) {
-      return _MessageState(
-        message: _errorMessage!,
-        buttonText: '다시 시도',
-        onTap: _refreshUsers,
+    if (_errorMessage != null && (_refreshSnapshot ?? _users).isEmpty) {
+      return AppRefreshIndicator.placeholder(
+        onRefresh: () => _refreshUsers(preserve: true),
+        child: _MessageState(
+          message: _errorMessage!,
+          buttonText: '다시 시도',
+          onTap: _refreshUsers,
+        ),
       );
     }
 
-    if (_users.isEmpty) {
-      return const _MessageState(message: '검색된 사용자가 없어요.');
+    if ((_refreshSnapshot ?? _users).isEmpty) {
+      return AppRefreshIndicator.placeholder(
+        onRefresh: () => _refreshUsers(preserve: true),
+        child: const _MessageState(message: '검색된 사용자가 없어요.'),
+      );
     }
 
     final visibleUsers = _visibleUsers;
     if (visibleUsers.isEmpty && !_hasNext && !_isLoadingMore) {
-      return const _MessageState(message: '해당하는 사용자가 없어요.');
+      return AppRefreshIndicator.placeholder(
+        onRefresh: () => _refreshUsers(preserve: true),
+        child: const _MessageState(message: '해당하는 사용자가 없어요.'),
+      );
     }
 
-    return RefreshIndicator(
-      color: AppColors.gray900,
-      onRefresh: _refreshUsers,
+    return AppRefreshIndicator(
+      onRefresh: () => _refreshUsers(preserve: true),
       child: ListView.builder(
         controller: _scrollController,
         padding: EdgeInsets.fromLTRB(20.w, 12.h, 20.w, 40.h),
@@ -382,7 +435,7 @@ class _UserManageScreenState extends State<UserManageScreen> {
             return Padding(
               padding: EdgeInsets.only(bottom: 12.h),
               child: Text(
-                '${_roleFilter == _UserRoleFilter.all ? _totalElements : visibleUsers.length}명',
+                '${_roleFilter == _UserRoleFilter.all ? (_refreshTotal ?? _totalElements) : visibleUsers.length}명',
                 style: AppTypography.caption1.copyWith(
                   color: AppColors.gray600,
                 ),

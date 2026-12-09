@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:muntum/components/app_refresh_indicator.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/components/appbar.dart';
@@ -9,7 +10,9 @@ import 'package:muntum/screens/mypage/common/announcement_detail_screen.dart';
 import 'package:muntum/services/announcement_service.dart';
 
 class AnnouncementScreen extends StatefulWidget {
-  const AnnouncementScreen({super.key});
+  const AnnouncementScreen({super.key, this.service});
+
+  final AnnouncementService? service;
 
   @override
   State<AnnouncementScreen> createState() => _AnnouncementScreenState();
@@ -21,6 +24,7 @@ class _AnnouncementScreenState extends State<AnnouncementScreen> {
   int _nextPage = 0;
   bool _hasNextPage = true;
   bool _isLoading = false;
+  bool _refreshing = false;
   bool _loadedOnce = false;
 
   @override
@@ -40,23 +44,33 @@ class _AnnouncementScreenState extends State<AnnouncementScreen> {
     if (_scrollController.position.extentAfter < 500) _loadAnnouncements();
   }
 
-  Future<void> _loadAnnouncements() async {
-    if (_isLoading || !_hasNextPage) return;
-    setState(() => _isLoading = true);
+  Future<void> _loadAnnouncements({bool reset = false}) async {
+    if (_isLoading || (!reset && !_hasNextPage)) return;
+    setState(() {
+      _isLoading = true;
+      _refreshing = reset;
+    });
     try {
-      final response = await AnnouncementService().fetchAnnouncements(
-        page: _nextPage,
-        size: 20,
-      );
+      final response = await (widget.service ?? AnnouncementService())
+          .fetchAnnouncements(page: reset ? 0 : _nextPage, size: 20);
       if (!mounted) return;
       setState(() {
+        if (reset) _announcements.clear();
         _announcements.addAll(response.content);
         _hasNextPage = response.hasMore;
         _nextPage = response.page + 1;
         _loadedOnce = true;
       });
+    } catch (_) {
+      if (reset) rethrow;
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _refreshing = false;
+          _loadedOnce = true;
+        });
+      }
     }
   }
 
@@ -89,70 +103,78 @@ class _AnnouncementScreenState extends State<AnnouncementScreen> {
                   );
                 }
                 if (_announcements.isEmpty) {
-                  return Center(
-                    child: Text(
-                      '등록된 공지사항이 없어요.',
-                      style: AppTypography.body2.copyWith(
-                        color: AppColors.gray500,
+                  return AppRefreshIndicator.placeholder(
+                    onRefresh: () => _loadAnnouncements(reset: true),
+                    child: Center(
+                      child: Text(
+                        '등록된 공지사항이 없어요.',
+                        style: AppTypography.body2.copyWith(
+                          color: AppColors.gray500,
+                        ),
                       ),
                     ),
                   );
                 }
-                return ListView.separated(
-                  controller: _scrollController,
-                  padding: EdgeInsets.fromLTRB(20.w, 24.h, 20.w, 32.h),
-                  itemBuilder: (context, index) {
-                    if (index == _announcements.length) {
-                      return const ListItemLayoutSkeleton(
-                        type: SkeletonListType.notice,
-                      );
-                    }
-                    final announcement = _announcements[index];
-                    return GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => AnnouncementDetailScreen(
-                              announcement: announcement,
-                            ),
-                          ),
+                return AppRefreshIndicator(
+                  onRefresh: () => _loadAnnouncements(reset: true),
+                  child: ListView.separated(
+                    controller: _scrollController,
+                    padding: EdgeInsets.fromLTRB(20.w, 24.h, 20.w, 32.h),
+                    itemBuilder: (context, index) {
+                      if (index == _announcements.length) {
+                        return const ListItemLayoutSkeleton(
+                          type: SkeletonListType.notice,
                         );
-                      },
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 4.h),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              announcement.title.isEmpty
-                                  ? '공지사항 제목'
-                                  : announcement.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTypography.button2.copyWith(
-                                color: AppColors.gray900,
+                      }
+                      final announcement = _announcements[index];
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => AnnouncementDetailScreen(
+                                announcement: announcement,
                               ),
                             ),
-                            SizedBox(height: 8.h),
-                            Text(
-                              _formatDate(announcement.createdAt),
-                              style: AppTypography.caption1.copyWith(
-                                color: AppColors.gray500,
+                          );
+                        },
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(vertical: 4.h),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                announcement.title.isEmpty
+                                    ? '공지사항 제목'
+                                    : announcement.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.button2.copyWith(
+                                  color: AppColors.gray900,
+                                ),
                               ),
-                            ),
-                          ],
+                              SizedBox(height: 8.h),
+                              Text(
+                                _formatDate(announcement.createdAt),
+                                style: AppTypography.caption1.copyWith(
+                                  color: AppColors.gray500,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    );
-                  },
-                  separatorBuilder: (_, _) => Divider(
-                    height: 28.h,
-                    thickness: 1.h,
-                    color: AppColors.lineStrong,
+                      );
+                    },
+                    separatorBuilder: (_, _) => Divider(
+                      height: 28.h,
+                      thickness: 1.h,
+                      color: AppColors.lineStrong,
+                    ),
+                    itemCount:
+                        _announcements.length +
+                        (_isLoading && !_refreshing ? 1 : 0),
                   ),
-                  itemCount: _announcements.length + (_isLoading ? 1 : 0),
                 );
               },
             ),

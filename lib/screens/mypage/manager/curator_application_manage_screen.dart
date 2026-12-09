@@ -1,3 +1,4 @@
+import 'package:muntum/components/app_refresh_indicator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/components/profile_avatar.dart';
@@ -27,6 +28,7 @@ class _CuratorApplicationManageScreenState
   List<CuratorApplicationModel> _pending = const [];
   List<CuratorApplicationModel> _rejected = const [];
   bool _isLoading = true;
+  bool _hasLoaded = false;
   String? _errorMessage;
 
   List<CuratorApplicationModel> get _selectedApplications =>
@@ -61,7 +63,12 @@ class _CuratorApplicationManageScreenState
     } catch (_) {
       if (mounted) setState(() => _errorMessage = '지원 목록을 불러오지 못했어요.');
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _hasLoaded = true;
+        });
+      }
     }
   }
 
@@ -113,27 +120,32 @@ class _CuratorApplicationManageScreenState
   }
 
   Widget _buildContent() {
-    if (_isLoading) {
+    if (_isLoading && !_hasLoaded) {
       return ListLayoutSkeleton(
         type: SkeletonListType.application,
         padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 40.h),
       );
     }
-    if (_errorMessage != null) {
-      return _MessageState(message: _errorMessage!, onTap: _loadApplications);
+    if (_errorMessage != null && _selectedApplications.isEmpty) {
+      return AppRefreshIndicator.placeholder(
+        onRefresh: _loadApplications,
+        child: _MessageState(message: _errorMessage!, onTap: _loadApplications),
+      );
     }
     if (_selectedApplications.isEmpty) {
-      return Center(
-        child: Text(
-          _selectedStatus == CuratorApplicationStatus.pending
-              ? '대기 중인 지원서가 없어요.'
-              : '반려된 지원서가 없어요.',
-          style: AppTypography.body2.copyWith(color: AppColors.gray500),
+      return AppRefreshIndicator.placeholder(
+        onRefresh: _loadApplications,
+        child: Center(
+          child: Text(
+            _selectedStatus == CuratorApplicationStatus.pending
+                ? '대기 중인 지원서가 없어요.'
+                : '반려된 지원서가 없어요.',
+            style: AppTypography.body2.copyWith(color: AppColors.gray500),
+          ),
         ),
       );
     }
-    return RefreshIndicator(
-      color: AppColors.gray900,
+    return AppRefreshIndicator(
       onRefresh: _loadApplications,
       child: ListView.separated(
         padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 40.h),

@@ -1,4 +1,5 @@
 import 'package:muntum/components/layout_skeletons.dart';
+import 'package:muntum/components/app_refresh_indicator.dart';
 import 'package:muntum/components/author_profile.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
@@ -100,7 +101,18 @@ class _ProgramCurationsManageScreenState
     return linked;
   }
 
-  void _refresh() => setState(() => _curations = _loadCurations());
+  Future<void> _refresh() async {
+    try {
+      final items = await _loadCurations();
+      if (mounted) {
+        setState(() {
+          _curations = Future.value(items);
+        });
+      }
+    } catch (_) {
+      if (mounted) showAppToast(context, '글을 새로고침하지 못했어요.', isError: true);
+    }
+  }
 
   Future<void> _openReview(AdminCurationModel item) async {
     if (_working) return;
@@ -164,7 +176,8 @@ class _ProgramCurationsManageScreenState
             child: FutureBuilder<List<AdminCurationModel>>(
               future: _curations,
               builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
+                if (snapshot.connectionState != ConnectionState.done &&
+                    !snapshot.hasData) {
                   return ListLayoutSkeleton(
                     type: SkeletonListType.curationPost,
                     count: 2,
@@ -173,29 +186,40 @@ class _ProgramCurationsManageScreenState
                   );
                 }
                 if (snapshot.hasError) {
-                  return Center(
-                    child: TextButton(
-                      onPressed: _refresh,
-                      child: const Text('큐레이션 글을 불러오지 못했어요. 다시 시도'),
+                  return AppRefreshIndicator.placeholder(
+                    onRefresh: _refresh,
+                    child: Center(
+                      child: TextButton(
+                        onPressed: _refresh,
+                        child: const Text('큐레이션 글을 불러오지 못했어요. 다시 시도'),
+                      ),
                     ),
                   );
                 }
                 final items = snapshot.data ?? const <AdminCurationModel>[];
                 if (items.isEmpty) {
-                  return Center(
-                    child: Text(
-                      '이 프로그램의 큐레이션 글이 없어요.',
-                      style: AppTypography.body2.copyWith(
-                        color: AppColors.gray500,
+                  return AppRefreshIndicator.placeholder(
+                    onRefresh: _refresh,
+                    child: Center(
+                      child: Text(
+                        '이 프로그램의 큐레이션 글이 없어요.',
+                        style: AppTypography.body2.copyWith(
+                          color: AppColors.gray500,
+                        ),
                       ),
                     ),
                   );
                 }
-                return ListView.separated(
-                  itemCount: items.length,
-                  separatorBuilder: (_, _) =>
-                      Container(height: 8.h, color: AppColors.backgroundNormal),
-                  itemBuilder: (context, index) => _buildPost(items[index]),
+                return AppRefreshIndicator(
+                  onRefresh: _refresh,
+                  child: ListView.separated(
+                    itemCount: items.length,
+                    separatorBuilder: (_, _) => Container(
+                      height: 8.h,
+                      color: AppColors.backgroundNormal,
+                    ),
+                    itemBuilder: (context, index) => _buildPost(items[index]),
+                  ),
                 );
               },
             ),

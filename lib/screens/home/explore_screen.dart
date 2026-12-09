@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:muntum/components/app_refresh_indicator.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -21,6 +22,7 @@ import 'package:muntum/screens/home/see_more_screen.dart';
 import 'package:muntum/services/analytics_service.dart';
 import 'package:muntum/services/program_service.dart';
 import 'package:muntum/services/guest_taste_service.dart';
+import 'package:muntum/services/taste_service.dart';
 import 'package:muntum/stores/auth_state.dart';
 
 class ExploreScreen extends StatefulWidget {
@@ -31,12 +33,14 @@ class ExploreScreen extends StatefulWidget {
 
   /// The guest teaser data source; signed-in users never load it.
   final GuestTasteService? guestTasteService;
+  final TasteService? tasteService;
 
   const ExploreScreen({
     super.key,
     required this.isActive,
     this.programService,
     this.guestTasteService,
+    this.tasteService,
   });
 
   @override
@@ -55,6 +59,46 @@ class _ExploreScreenState extends State<ExploreScreen> {
   List<ProgramModel> _filteredCollectionPrograms = const [];
   bool _isLoadingCollection = false;
   int _collectionRequestId = 0;
+  final _tasteKey = GlobalKey<ExploreTasteSectionState>();
+
+  Future<void> _refreshPrograms() async {
+    final requestId = ++_collectionRequestId;
+    final loggedIn = _loggedIn;
+    final filter = _selectedCollectionFilter;
+    final programs = _loadPrograms();
+    final filtered = filter == null
+        ? null
+        : _programService.fetchHotKeywordPrograms(
+            programType: ProgramType.fromFilter(filter),
+            includeEnded: false,
+            size: 8,
+          );
+    final guests = loggedIn ? null : _guestTasteService.load();
+    final tasteRefresh = loggedIn
+        ? _tasteKey.currentState?.prepareRefresh()
+        : null;
+    await Future.wait<Object?>([programs, ?filtered, ?guests, ?tasteRefresh]);
+    if (!mounted ||
+        requestId != _collectionRequestId ||
+        loggedIn != _loggedIn) {
+      return;
+    }
+    final result = await programs;
+    final filteredResult = await filtered;
+    final guestResult = await guests;
+    final applyTasteRefresh = await tasteRefresh;
+    if (!mounted || requestId != _collectionRequestId) return;
+    applyTasteRefresh?.call();
+    setState(() {
+      _programsFuture = Future.value(result);
+      if (filteredResult != null) {
+        _filteredCollectionPrograms = filteredResult.content;
+      }
+      if (guestResult != null) {
+        _guestRecommendations = Future.value(guestResult);
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -237,29 +281,40 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 future: _programsFuture,
                 builder: (context, snapshot) {
                   final data = snapshot.data;
-                  return ListView(
-                    padding: EdgeInsets.zero,
-                    children: [
-                      if (_loggedIn) ...[
-                        if (_programsFuture != null)
-                          const ExploreTasteSection(),
-                        SizedBox(height: 32.h),
-                        Divider(
-                          height: 8.h,
-                          thickness: 8.h,
-                          color: AppColors.lineNormal,
+                  return AppRefreshIndicator(
+                    onRefresh: _refreshPrograms,
+                    child: ListView(
+                      padding: EdgeInsets.zero,
+                      children: [
+                        if (_loggedIn) ...[
+                          if (_programsFuture != null)
+                            ExploreTasteSection(
+                              key: _tasteKey,
+                              loadPrograms: widget.tasteService == null
+                                  ? null
+                                  : () => widget.tasteService!
+                                        .fetchTastePrograms(size: 8),
+                            ),
+                          SizedBox(height: 32.h),
+                          Divider(
+                            height: 8.h,
+                            thickness: 8.h,
+                            color: AppColors.lineNormal,
+                          ),
+                        ],
+                        // The page header and section heading already provide
+                        // padding. Keep the guest's first heading at the Figma gap.
+                        SizedBox(height: (_loggedIn ? 24 : 6).h),
+                        _buildProgramSections(
+                          context,
+                          data,
+                          loading:
+                              snapshot.connectionState ==
+                                  ConnectionState.waiting &&
+                              !snapshot.hasData,
                         ),
                       ],
-                      // The page header and section heading already provide
-                      // padding. Keep the guest's first heading at the Figma gap.
-                      SizedBox(height: (_loggedIn ? 24 : 6).h),
-                      _buildProgramSections(
-                        context,
-                        data,
-                        loading:
-                            snapshot.connectionState == ConnectionState.waiting,
-                      ),
-                    ],
+                    ),
                   );
                 },
               ),

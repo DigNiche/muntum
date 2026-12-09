@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:muntum/components/app_refresh_indicator.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
@@ -31,12 +32,14 @@ class SeeMoreScreen extends StatefulWidget {
 
   /// Overrides the service used by the personalized list and its keywords.
   final TasteService? tasteService;
+  final ProgramService? programService;
 
   const SeeMoreScreen({
     super.key,
     required this.type,
     this.initialFilter,
     this.tasteService,
+    this.programService,
   });
 
   String get title => switch (type) {
@@ -60,6 +63,8 @@ class _SeeMoreScreenState extends State<SeeMoreScreen> {
   int _totalElements = 0;
   bool _hasNextPage = true;
   bool _isLoading = false;
+  bool _hasLoaded = false;
+  bool _refreshing = false;
   bool _showScrollToTopButton = false;
   int _requestId = 0;
   bool _loadFailed = false;
@@ -122,21 +127,28 @@ class _SeeMoreScreenState extends State<SeeMoreScreen> {
     );
   }
 
-  Future<void> _loadPrograms({required bool reset}) async {
+  Future<void> _loadPrograms({
+    required bool reset,
+    bool preserve = false,
+  }) async {
     if (!reset && (_isLoading || !_hasNextPage)) return;
     final requestId = reset ? ++_requestId : _requestId;
     final requestedPage = reset ? 0 : _nextPage;
     setState(() {
       _isLoading = true;
+      _refreshing = preserve;
       _loadFailed = false;
       if (reset) {
-        _programs = const [];
-        _nextPage = 0;
-        _totalElements = 0;
-        _hasNextPage = true;
+        if (!preserve) {
+          _programs = const [];
+          _hasLoaded = false;
+        }
+        if (!preserve) _nextPage = 0;
+        if (!preserve) _totalElements = 0;
+        if (!preserve) _hasNextPage = true;
       }
     });
-    final service = ProgramService();
+    final service = widget.programService ?? ProgramService();
     try {
       final page = _isTaste
           ? await _fetchTastePage(requestedPage)
@@ -172,7 +184,11 @@ class _SeeMoreScreenState extends State<SeeMoreScreen> {
       }
     } finally {
       if (mounted && requestId == _requestId) {
-        setState(() => _isLoading = false);
+        setState(() {
+          _isLoading = false;
+          _hasLoaded = true;
+          _refreshing = false;
+        });
       }
     }
   }
@@ -190,7 +206,7 @@ class _SeeMoreScreenState extends State<SeeMoreScreen> {
         if (error.statusCode != 401 && error.code != 'A008') rethrow;
       }
     }
-    return ProgramService().fetchPrograms(
+    return (widget.programService ?? ProgramService()).fetchPrograms(
       chip: filter,
       page: page,
       size: _pageSize,
@@ -286,103 +302,114 @@ class _SeeMoreScreenState extends State<SeeMoreScreen> {
                     child: Builder(
                       builder: (context) {
                         final programs = _programs;
-                        return CustomScrollView(
-                          controller: _scrollController,
-                          slivers: [
-                            SliverPadding(
-                              padding: EdgeInsets.fromLTRB(
-                                20.w,
-                                showTypeTabs
-                                    ? 12.h
-                                    : _isTaste
-                                    ? 0
-                                    : 14.h,
-                                20.w,
-                                programs.isEmpty ? 0 : 24.h,
-                              ),
-                              sliver: SliverList(
-                                delegate: SliverChildListDelegate([
-                                  if (showTypeTabs) ...[
-                                    ProgramDetailFilterChips(
-                                      selectedFilter: _selectedDetailFilter,
-                                      onSelected: _selectDetailFilter,
-                                    ),
-                                    SizedBox(height: 12.h),
-                                  ],
-                                  if (_isTaste) _buildTasteKeywords(),
-                                  if (!showTypeTabs && !_isTaste)
-                                    Text(
-                                      '프로그램 ${_totalElements > 0 ? _totalElements : programs.length}개',
-                                      style: AppTypography.headline2.copyWith(
-                                        color: AppColors.gray900,
+                        return AppRefreshIndicator(
+                          onRefresh: () =>
+                              _loadPrograms(reset: true, preserve: true),
+                          child: CustomScrollView(
+                            controller: _scrollController,
+                            slivers: [
+                              SliverPadding(
+                                padding: EdgeInsets.fromLTRB(
+                                  20.w,
+                                  showTypeTabs
+                                      ? 12.h
+                                      : _isTaste
+                                      ? 0
+                                      : 14.h,
+                                  20.w,
+                                  programs.isEmpty ? 0 : 24.h,
+                                ),
+                                sliver: SliverList(
+                                  delegate: SliverChildListDelegate([
+                                    if (showTypeTabs) ...[
+                                      ProgramDetailFilterChips(
+                                        selectedFilter: _selectedDetailFilter,
+                                        onSelected: _selectDetailFilter,
                                       ),
-                                    ),
-                                  SizedBox(
-                                    height: _isTaste
-                                        ? 20.h
-                                        : showTypeTabs
-                                        ? 12.h
-                                        : 16.h,
-                                  ),
-                                  for (
-                                    var index = 0;
-                                    index < programs.length;
-                                    index++
-                                  ) ...[
-                                    HorizontalCard(
-                                      program: programs[index],
-                                      highlightedKeywords: _isTaste
-                                          ? UserPreferenceStore
-                                                .instance
-                                                .selectedKeywords
-                                          : const {},
-                                      entrySource: switch (widget.type) {
-                                        SeeMoreType.myTaste => 'my_taste',
-                                        SeeMoreType.allPrograms =>
-                                          'all_collection',
-                                        SeeMoreType.endingThisMonth =>
-                                          'all_closing_soon',
-                                      },
-                                    ),
-                                    if (index != programs.length - 1)
-                                      SizedBox(height: _isTaste ? 20.h : 16.h),
-                                  ],
-                                  if (_loadFailed && programs.isNotEmpty)
-                                    TextButton(
-                                      onPressed: () =>
-                                          _loadPrograms(reset: false),
-                                      child: const Text('다시 시도'),
-                                    ),
-                                  if (_isLoading && programs.isNotEmpty) ...[
-                                    SizedBox(height: 16.h),
-                                    const ProgramListSkeleton(count: 1),
-                                  ],
-                                  if (_isLoading && programs.isEmpty)
-                                    ProgramListSkeleton(
-                                      spacing: _isTaste ? 20.h : 16.h,
-                                    ),
-                                ]),
-                              ),
-                            ),
-                            if (programs.isEmpty && !_isLoading)
-                              SliverFillRemaining(
-                                hasScrollBody: false,
-                                child: Center(
-                                  child: _loadFailed
-                                      ? TextButton(
-                                          onPressed: () =>
-                                              _loadPrograms(reset: true),
-                                          child: const Text('다시 시도'),
-                                        )
-                                      : Text(
-                                          '조건에 맞는 프로그램이 없어요.',
-                                          style: AppTypography.body2.copyWith(
-                                            color: AppColors.gray500,
-                                          ),
+                                      SizedBox(height: 12.h),
+                                    ],
+                                    if (_isTaste) _buildTasteKeywords(),
+                                    if (!showTypeTabs && !_isTaste)
+                                      Text(
+                                        '프로그램 ${_totalElements > 0 ? _totalElements : programs.length}개',
+                                        style: AppTypography.headline2.copyWith(
+                                          color: AppColors.gray900,
                                         ),
+                                      ),
+                                    SizedBox(
+                                      height: _isTaste
+                                          ? 20.h
+                                          : showTypeTabs
+                                          ? 12.h
+                                          : 16.h,
+                                    ),
+                                    for (
+                                      var index = 0;
+                                      index < programs.length;
+                                      index++
+                                    ) ...[
+                                      HorizontalCard(
+                                        program: programs[index],
+                                        highlightedKeywords: _isTaste
+                                            ? UserPreferenceStore
+                                                  .instance
+                                                  .selectedKeywords
+                                            : const {},
+                                        entrySource: switch (widget.type) {
+                                          SeeMoreType.myTaste => 'my_taste',
+                                          SeeMoreType.allPrograms =>
+                                            'all_collection',
+                                          SeeMoreType.endingThisMonth =>
+                                            'all_closing_soon',
+                                        },
+                                      ),
+                                      if (index != programs.length - 1)
+                                        SizedBox(
+                                          height: _isTaste ? 20.h : 16.h,
+                                        ),
+                                    ],
+                                    if (_loadFailed && programs.isNotEmpty)
+                                      TextButton(
+                                        onPressed: () =>
+                                            _loadPrograms(reset: false),
+                                        child: const Text('다시 시도'),
+                                      ),
+                                    if (_isLoading &&
+                                        !_refreshing &&
+                                        programs.isNotEmpty) ...[
+                                      SizedBox(height: 16.h),
+                                      const ProgramListSkeleton(count: 1),
+                                    ],
+                                    if (_isLoading &&
+                                        !_hasLoaded &&
+                                        programs.isEmpty)
+                                      ProgramListSkeleton(
+                                        spacing: _isTaste ? 20.h : 16.h,
+                                      ),
+                                  ]),
                                 ),
                               ),
-                          ],
+                              if (programs.isEmpty &&
+                                  (!_isLoading || _hasLoaded))
+                                SliverFillRemaining(
+                                  hasScrollBody: false,
+                                  child: Center(
+                                    child: _loadFailed
+                                        ? TextButton(
+                                            onPressed: () =>
+                                                _loadPrograms(reset: true),
+                                            child: const Text('다시 시도'),
+                                          )
+                                        : Text(
+                                            '조건에 맞는 프로그램이 없어요.',
+                                            style: AppTypography.body2.copyWith(
+                                              color: AppColors.gray500,
+                                            ),
+                                          ),
+                                  ),
+                                ),
+                            ],
+                          ),
                         );
                       },
                     ),

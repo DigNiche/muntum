@@ -1,3 +1,4 @@
+import 'package:muntum/components/app_refresh_indicator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:muntum/components/content_skeleton.dart';
@@ -12,7 +13,9 @@ import 'package:muntum/screens/program_detail/program_detail_screen.dart';
 import 'package:muntum/services/program_reaction_service.dart';
 
 class WentToScreen extends StatefulWidget {
-  const WentToScreen({super.key});
+  const WentToScreen({super.key, this.service});
+
+  final ProgramReactionService? service;
 
   @override
   State<WentToScreen> createState() => _WentToScreenState();
@@ -56,6 +59,7 @@ class _WentToScreenState extends State<WentToScreen> {
   Future<void> _loadPrograms({
     required ProgramReaction reaction,
     required bool reset,
+    bool preserve = false,
   }) async {
     final state = _states[reaction]!;
     if (state.isLoading || (!reset && !state.hasNextPage)) return;
@@ -66,18 +70,24 @@ class _WentToScreenState extends State<WentToScreen> {
       state.isLoading = true;
       state.errorMessage = null;
       if (reset) {
-        state.programs.clear();
-        state.nextPage = 0;
-        state.hasNextPage = true;
+        if (!preserve) {
+          state.programs.clear();
+          state.hasLoaded = false;
+        }
+        if (!preserve) {
+          state.nextPage = 0;
+          state.hasNextPage = true;
+        }
       }
     });
 
     try {
-      final response = await ProgramReactionService().fetchMyPrograms(
-        reaction: reaction,
-        page: requestedPage,
-        size: _pageSize,
-      );
+      final response = await (widget.service ?? ProgramReactionService())
+          .fetchMyPrograms(
+            reaction: reaction,
+            page: requestedPage,
+            size: _pageSize,
+          );
       if (!mounted || requestId != state.requestId) return;
       final programs = <String, ProgramModel>{
         if (!reset)
@@ -167,45 +177,64 @@ class _WentToScreenState extends State<WentToScreen> {
   }
 
   Widget _buildPrograms(_ReactionProgramsState state) {
-    if (state.isLoading && state.programs.isEmpty) {
+    if (state.isLoading && !state.hasLoaded) {
       return PageLoadingSkeleton.programs(
         padding: EdgeInsets.fromLTRB(20.w, 24.h, 20.w, 32.h),
         spacing: 16.h,
       );
     }
     if (state.errorMessage != null && state.programs.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              state.errorMessage!,
-              style: AppTypography.button2.copyWith(color: AppColors.gray400),
-            ),
-            SizedBox(height: 12.h),
-            TextButton(
-              onPressed: () =>
-                  _loadPrograms(reaction: _selectedReaction, reset: true),
-              child: Text(
-                '다시 시도',
-                style: AppTypography.button2.copyWith(color: AppColors.gray900),
+      return AppRefreshIndicator.placeholder(
+        onRefresh: () => _loadPrograms(
+          reaction: _selectedReaction,
+          reset: true,
+          preserve: true,
+        ),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                state.errorMessage!,
+                style: AppTypography.button2.copyWith(color: AppColors.gray400),
               ),
-            ),
-          ],
+              SizedBox(height: 12.h),
+              TextButton(
+                onPressed: () =>
+                    _loadPrograms(reaction: _selectedReaction, reset: true),
+                child: Text(
+                  '다시 시도',
+                  style: AppTypography.button2.copyWith(
+                    color: AppColors.gray900,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
     if (state.programs.isEmpty) {
-      return Center(
-        child: Text(
-          '기록한 프로그램이 없어요.',
-          style: AppTypography.button2.copyWith(color: AppColors.gray400),
+      return AppRefreshIndicator.placeholder(
+        onRefresh: () => _loadPrograms(
+          reaction: _selectedReaction,
+          reset: true,
+          preserve: true,
+        ),
+        child: Center(
+          child: Text(
+            '기록한 프로그램이 없어요.',
+            style: AppTypography.button2.copyWith(color: AppColors.gray400),
+          ),
         ),
       );
     }
-    return RefreshIndicator(
-      color: AppColors.gray900,
-      onRefresh: () => _loadPrograms(reaction: _selectedReaction, reset: true),
+    return AppRefreshIndicator(
+      onRefresh: () => _loadPrograms(
+        reaction: _selectedReaction,
+        reset: true,
+        preserve: true,
+      ),
       child: ListView.separated(
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),

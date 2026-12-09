@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:muntum/components/app_refresh_indicator.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:lottie/lottie.dart';
 import 'package:muntum/components/layout_skeletons.dart';
@@ -13,7 +14,9 @@ import 'package:muntum/screens/mypage/common/report_detail_screen.dart';
 import 'package:muntum/services/suggestion_service.dart';
 
 class ReportListScreen extends StatefulWidget {
-  const ReportListScreen({super.key});
+  const ReportListScreen({super.key, this.service});
+
+  final SuggestionService? service;
 
   @override
   State<ReportListScreen> createState() => _ReportListScreenState();
@@ -27,6 +30,7 @@ class _ReportListScreenState extends State<ReportListScreen> {
   int _totalElements = 0;
   bool _hasNextPage = true;
   bool _isLoading = false;
+  bool _refreshing = false;
   bool _loadedOnce = false;
 
   @override
@@ -49,16 +53,13 @@ class _ReportListScreenState extends State<ReportListScreen> {
 
   Future<void> _loadReports({bool reset = false}) async {
     if (_isLoading || (!reset && !_hasNextPage)) return;
-    if (reset) {
-      _nextPage = 0;
-      _hasNextPage = true;
-    }
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _refreshing = reset;
+    });
     try {
-      final response = await SuggestionService().fetchMySuggestions(
-        page: _nextPage,
-        size: 20,
-      );
+      final response = await (widget.service ?? SuggestionService())
+          .fetchMySuggestions(page: reset ? 0 : _nextPage, size: 20);
       if (!mounted) return;
       setState(() {
         if (reset) _reports.clear();
@@ -68,8 +69,16 @@ class _ReportListScreenState extends State<ReportListScreen> {
         _nextPage = response.page + 1;
         _loadedOnce = true;
       });
+    } catch (_) {
+      if (reset && _loadedOnce) rethrow;
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _refreshing = false;
+          _loadedOnce = true;
+        });
+      }
     }
   }
 
@@ -134,7 +143,10 @@ class _ReportListScreenState extends State<ReportListScreen> {
                   );
                 }
                 if (_reports.isEmpty) {
-                  return _EmptyReportContent(onReportTap: _openReportSubmit);
+                  return AppRefreshIndicator.placeholder(
+                    onRefresh: () => _loadReports(reset: true),
+                    child: _EmptyReportContent(onReportTap: _openReportSubmit),
+                  );
                 }
                 return FutureBuilder<String>(
                   future: _nicknameFuture,
@@ -142,13 +154,16 @@ class _ReportListScreenState extends State<ReportListScreen> {
                     return Column(
                       children: [
                         Expanded(
-                          child: _ReportListContent(
-                            reports: _reports,
-                            totalElements: _totalElements,
-                            controller: _scrollController,
-                            isLoading: _isLoading,
-                            nickname: nicknameSnapshot.data ?? '문화발굴단',
-                            onReportTap: _openReportDetail,
+                          child: AppRefreshIndicator(
+                            onRefresh: () => _loadReports(reset: true),
+                            child: _ReportListContent(
+                              reports: _reports,
+                              totalElements: _totalElements,
+                              controller: _scrollController,
+                              isLoading: _isLoading && !_refreshing,
+                              nickname: nicknameSnapshot.data ?? '문화발굴단',
+                              onReportTap: _openReportDetail,
+                            ),
                           ),
                         ),
                         _buildReportButton(),

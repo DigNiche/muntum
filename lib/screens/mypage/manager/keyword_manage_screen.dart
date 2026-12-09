@@ -1,3 +1,4 @@
+import 'package:muntum/components/app_refresh_indicator.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,6 +31,7 @@ class _KeywordManageScreenState extends State<KeywordManageScreen> {
   final _searchController = TextEditingController();
   List<KeywordModel> _keywords = [];
   bool _loading = false;
+  bool _hasLoaded = false;
   bool _searching = false;
   bool _editorOpen = false;
   bool _hadAccess = false;
@@ -64,6 +66,7 @@ class _KeywordManageScreenState extends State<KeywordManageScreen> {
       _keywords = [];
       _error = null;
       _loading = false;
+      _hasLoaded = false;
     });
     if (_authorized) _load();
   }
@@ -94,7 +97,12 @@ class _KeywordManageScreenState extends State<KeywordManageScreen> {
         );
       }
     } finally {
-      if (mounted && requestId == _requestId) setState(() => _loading = false);
+      if (mounted && requestId == _requestId) {
+        setState(() {
+          _loading = false;
+          _hasLoaded = true;
+        });
+      }
     }
   }
 
@@ -159,7 +167,7 @@ class _KeywordManageScreenState extends State<KeywordManageScreen> {
   }
 
   Widget _list(List<KeywordModel> visible) {
-    if (_loading && _keywords.isEmpty) {
+    if (_loading && !_hasLoaded) {
       return ListView.separated(
         padding: EdgeInsets.fromLTRB(20.w, 40.h, 20.w, 96.h),
         itemCount: 12,
@@ -167,7 +175,7 @@ class _KeywordManageScreenState extends State<KeywordManageScreen> {
         itemBuilder: (_, _) => SkeletonBlock(height: 50.h, radius: 10.r),
       );
     }
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -232,39 +240,42 @@ class _KeywordManageScreenState extends State<KeywordManageScreen> {
           ),
         ),
       ),
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            ColoredBox(
-              color: AppColors.white,
-              child: AppBarWidget(
-                centerType: _searching
-                    ? AppBarCenterType.searchbar
-                    : AppBarCenterType.text,
-                center: '키워드 관리',
-                leadingIcon: 'arrow_left.svg',
-                onLeadingTap: _back,
-                searchController: _searchController,
-                searchAutofocus: true,
-                searchHintText: '키워드를 검색해주세요.',
-                onSearchSubmitted: (_) => FocusScope.of(context).unfocus(),
-                trailing: _searching
-                    ? null
-                    : IconButton(
-                        tooltip: '키워드 검색',
-                        onPressed: () => setState(() => _searching = true),
-                        icon: SvgPicture.asset(
-                          'assets/icons/search.svg',
-                          width: 24.r,
-                          height: 24.r,
+      body: Column(
+        children: [
+          ColoredBox(
+            key: const ValueKey('keyword-manage-header'),
+            color: AppColors.white,
+            child: Column(
+              children: [
+                SizedBox(height: 50.h),
+                AppBarWidget(
+                  centerType: _searching
+                      ? AppBarCenterType.searchbar
+                      : AppBarCenterType.text,
+                  center: '키워드 관리',
+                  leadingIcon: 'arrow_left.svg',
+                  onLeadingTap: _back,
+                  searchController: _searchController,
+                  searchAutofocus: true,
+                  searchHintText: '키워드를 검색해주세요.',
+                  onSearchSubmitted: (_) => FocusScope.of(context).unfocus(),
+                  trailing: _searching
+                      ? null
+                      : IconButton(
+                          tooltip: '키워드 검색',
+                          onPressed: () => setState(() => _searching = true),
+                          icon: SvgPicture.asset(
+                            'assets/icons/search.svg',
+                            width: 24.r,
+                            height: 24.r,
+                          ),
                         ),
-                      ),
-              ),
+                ),
+              ],
             ),
-            Expanded(child: _list(visible)),
-          ],
-        ),
+          ),
+          Expanded(child: _list(visible)),
+        ],
       ),
     );
   }

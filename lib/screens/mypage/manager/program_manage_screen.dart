@@ -1,3 +1,4 @@
+import 'package:muntum/components/app_refresh_indicator.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -60,6 +61,9 @@ class _ProgramManageScreenState extends State<ProgramManageScreen> {
   int _requestId = 0;
   bool _hasNext = true;
   bool _isLoading = false;
+  bool _hasLoaded = false;
+  List<ProgramModel>? _refreshSnapshot;
+  int? _refreshTotal;
   bool _isLoadingMore = false;
   String? _errorMessage;
   bool _searchMode = false;
@@ -67,30 +71,32 @@ class _ProgramManageScreenState extends State<ProgramManageScreen> {
   _OriginFilter _originFilter = _OriginFilter.all;
   _ManageSort _sort = _ManageSort.latest;
 
-  List<ProgramModel> get _visiblePrograms => _programs.where((program) {
-    final current = DateTime.now();
-    final now = DateTime(current.year, current.month, current.day);
-    final start = DateTime.tryParse(program.startDate);
-    final end = DateTime.tryParse(program.endDate);
-    final matchesPeriod = switch (_periodFilter) {
-      _PeriodFilter.all => true,
-      _PeriodFilter.ongoing =>
-        !program.ended &&
-            (start == null || !start.isAfter(now)) &&
-            (end == null || !end.isBefore(now)),
-      _PeriodFilter.upcoming => start != null && start.isAfter(now),
-      _PeriodFilter.ended =>
-        program.ended || (end != null && end.isBefore(now)),
-    };
-    final matchesOrigin = switch (_originFilter) {
-      _OriginFilter.all => true,
-      _OriginFilter.general =>
-        !program.hasCurator && (_privateCurationCounts[program.id] ?? 0) == 0,
-      _OriginFilter.curation =>
-        program.hasCurator || (_privateCurationCounts[program.id] ?? 0) > 0,
-    };
-    return matchesPeriod && matchesOrigin;
-  }).toList();
+  List<ProgramModel> get _visiblePrograms =>
+      (_refreshSnapshot ?? _programs).where((program) {
+        final current = DateTime.now();
+        final now = DateTime(current.year, current.month, current.day);
+        final start = DateTime.tryParse(program.startDate);
+        final end = DateTime.tryParse(program.endDate);
+        final matchesPeriod = switch (_periodFilter) {
+          _PeriodFilter.all => true,
+          _PeriodFilter.ongoing =>
+            !program.ended &&
+                (start == null || !start.isAfter(now)) &&
+                (end == null || !end.isBefore(now)),
+          _PeriodFilter.upcoming => start != null && start.isAfter(now),
+          _PeriodFilter.ended =>
+            program.ended || (end != null && end.isBefore(now)),
+        };
+        final matchesOrigin = switch (_originFilter) {
+          _OriginFilter.all => true,
+          _OriginFilter.general =>
+            !program.hasCurator &&
+                (_privateCurationCounts[program.id] ?? 0) == 0,
+          _OriginFilter.curation =>
+            program.hasCurator || (_privateCurationCounts[program.id] ?? 0) > 0,
+        };
+        return matchesPeriod && matchesOrigin;
+      }).toList();
 
   @override
   void initState() {
@@ -123,21 +129,34 @@ class _ProgramManageScreenState extends State<ProgramManageScreen> {
   }
 
   void _onScroll() {
-    if (!_scrollController.hasClients || !_hasNext || _isLoadingMore) return;
+    if (!_scrollController.hasClients ||
+        !_hasNext ||
+        _isLoadingMore ||
+        _refreshSnapshot != null) {
+      return;
+    }
     if (_scrollController.position.extentAfter < 240.h) {
       _loadPrograms();
     }
   }
 
-  Future<void> _loadPrograms({bool reset = false}) async {
+  Future<void> _loadPrograms({
+    bool reset = false,
+    bool preserve = false,
+  }) async {
     if (reset) {
       _requestId += 1;
       setState(() {
-        _programs.clear();
+        if (!preserve) {
+          _refreshSnapshot = null;
+          _refreshTotal = null;
+          _programs.clear();
+          _hasLoaded = false;
+        }
         _isLoading = true;
         _errorMessage = null;
-        _nextPage = 0;
-        _hasNext = true;
+        if (!preserve) _nextPage = 0;
+        if (!preserve) _hasNext = true;
       });
     } else {
       if (_isLoading || _isLoadingMore || !_hasNext) return;
@@ -183,6 +202,7 @@ class _ProgramManageScreenState extends State<ProgramManageScreen> {
       if (mounted && requestId == _requestId) {
         setState(() {
           _isLoading = false;
+          _hasLoaded = true;
           _isLoadingMore = false;
         });
       }
@@ -227,9 +247,43 @@ class _ProgramManageScreenState extends State<ProgramManageScreen> {
     }
   }
 
-  Future<void> _reloadPrograms() async {
-    await _loadPrograms(reset: true);
-    if (mounted) await _loadRemainingPagesForLocalFilters();
+  Future<void> _reloadPrograms({bool preserve = false}) async {
+    if (!preserve) {
+      await _loadPrograms(reset: true);
+      if (mounted) await _loadRemainingPagesForLocalFilters();
+      return;
+    }
+    // Local filters may require several pages; publish them as one result.
+    final snapshot = List<ProgramModel>.of(_programs);
+    final total = _totalElements;
+    final nextPage = _nextPage;
+    final hasNext = _hasNext;
+    final version = _requestId + 1;
+    setState(() {
+      _refreshSnapshot = snapshot;
+      _refreshTotal = total;
+    });
+    try {
+      await _loadPrograms(reset: true, preserve: true);
+      if (!mounted || version != _requestId) return;
+      await _loadRemainingPagesForLocalFilters();
+      if (_errorMessage != null) throw StateError(_errorMessage!);
+    } finally {
+      if (mounted && version == _requestId) {
+        setState(() {
+          if (_errorMessage != null) {
+            _programs
+              ..clear()
+              ..addAll(snapshot);
+            _totalElements = total;
+            _nextPage = nextPage;
+            _hasNext = hasNext;
+          }
+          _refreshSnapshot = null;
+          _refreshTotal = null;
+        });
+      }
+    }
   }
 
   void _openProgram(ProgramModel program) {
@@ -546,7 +600,7 @@ class _ProgramManageScreenState extends State<ProgramManageScreen> {
       return const SizedBox.shrink();
     }
     final visiblePrograms = _visiblePrograms;
-    if (_isLoading && _programs.isEmpty) {
+    if (_isLoading && !_hasLoaded) {
       return ListLayoutSkeleton(
         type: SkeletonListType.managerProgram,
         showCount: !_searchMode,
@@ -555,22 +609,26 @@ class _ProgramManageScreenState extends State<ProgramManageScreen> {
       );
     }
 
-    if (_errorMessage != null && _programs.isEmpty) {
-      return _ProgramMessageState(
-        message: _errorMessage!,
-        buttonText: '다시 시도',
-        onTap: _reloadPrograms,
+    if (_errorMessage != null && (_refreshSnapshot ?? _programs).isEmpty) {
+      return AppRefreshIndicator.placeholder(
+        onRefresh: () => _reloadPrograms(preserve: true),
+        child: _ProgramMessageState(
+          message: _errorMessage!,
+          buttonText: '다시 시도',
+          onTap: _reloadPrograms,
+        ),
       );
     }
 
     if (visiblePrograms.isEmpty) {
-      return const _ProgramMessageState(message: '검색된 프로그램이 없어요.');
+      return AppRefreshIndicator.placeholder(
+        onRefresh: () => _reloadPrograms(preserve: true),
+        child: const _ProgramMessageState(message: '검색된 프로그램이 없어요.'),
+      );
     }
 
-    return RefreshIndicator(
-      backgroundColor: AppColors.backgroundNormal,
-      color: AppColors.gray900,
-      onRefresh: _reloadPrograms,
+    return AppRefreshIndicator(
+      onRefresh: () => _reloadPrograms(preserve: true),
       child: ListView.builder(
         controller: _scrollController,
         padding: EdgeInsets.fromLTRB(20.w, 10.h, 20.w, 40.h),
@@ -581,7 +639,7 @@ class _ProgramManageScreenState extends State<ProgramManageScreen> {
             return Padding(
               padding: EdgeInsets.only(bottom: 8.h),
               child: Text(
-                '${_periodFilter == _PeriodFilter.all && _originFilter == _OriginFilter.all ? _totalElements : visiblePrograms.length}개',
+                '${_periodFilter == _PeriodFilter.all && _originFilter == _OriginFilter.all ? (_refreshTotal ?? _totalElements) : visiblePrograms.length}개',
                 style: AppTypography.headline2.copyWith(
                   color: AppColors.gray500,
                 ),

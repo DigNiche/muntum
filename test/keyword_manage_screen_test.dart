@@ -7,8 +7,10 @@ import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:muntum/api/api_exception.dart';
+import 'package:muntum/components/appbar.dart';
 import 'package:muntum/components/content_skeleton.dart';
 import 'package:muntum/constants/app_theme.dart';
+import 'package:muntum/constants/colors.dart';
 import 'package:muntum/models/keyword_model.dart';
 import 'package:muntum/screens/mypage/manager/components/keyword_edit_sheet.dart';
 import 'package:muntum/screens/mypage/manager/components/keyword_manage_card.dart';
@@ -41,10 +43,11 @@ void main() {
     FakeKeywordManagementService service, {
     Size size = const Size(390, 844),
     double textScale = 1,
+    double topInset = 50,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
-    tester.view.padding = const FakeViewPadding(top: 50, bottom: 34);
+    tester.view.padding = FakeViewPadding(top: topInset, bottom: 34);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPadding);
@@ -101,6 +104,26 @@ void main() {
   void keyboard(WidgetTester tester) {
     tester.view.padding = const FakeViewPadding(top: 50);
     tester.view.viewInsets = const FakeViewPadding(bottom: 291);
+  }
+
+  for (final topInset in [0.0, 24.0, 62.0]) {
+    testWidgets('header uses existing fixed spacing with inset $topInset', (
+      tester,
+    ) async {
+      await pump(tester, FakeKeywordManagementService(), topInset: topInset);
+      final appBar = find.byType(AppBarWidget);
+      expect(tester.getTopLeft(appBar).dy, 50);
+      expect(tester.getSize(appBar).height, 64);
+      expect(
+        find.ancestor(of: appBar, matching: find.byType(SafeArea)),
+        findsNothing,
+      );
+      final header = find.byKey(const ValueKey('keyword-manage-header'));
+      expect(tester.getTopLeft(header), Offset.zero);
+      expect(tester.getSize(header).height, 114);
+      expect(tester.widget<ColoredBox>(header).color, AppColors.white);
+      expect(tester.takeException(), isNull);
+    });
   }
 
   testWidgets('server list has design geometry and searches all loaded names', (

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:muntum/components/app_refresh_indicator.dart';
 
 import 'package:material_ui/material_ui.dart' hide FilterChip;
 import 'package:flutter/services.dart';
@@ -33,8 +34,17 @@ import 'package:muntum/utils/paginated_progress_target.dart';
 
 class MyNicheScreen extends StatefulWidget {
   final bool isActive;
+  final ProgramService? programService;
+  final TasteService? tasteService;
+  final KeywordService? keywordService;
 
-  const MyNicheScreen({super.key, required this.isActive});
+  const MyNicheScreen({
+    super.key,
+    required this.isActive,
+    this.programService,
+    this.tasteService,
+    this.keywordService,
+  });
 
   @override
   State<MyNicheScreen> createState() => _MyNicheScreenState();
@@ -64,6 +74,7 @@ class _MyNicheScreenState extends State<MyNicheScreen> {
   int _programRequestId = 0;
   bool _hasNextPage = true;
   bool _isLoadingPrograms = false;
+  bool _hasLoadedPrograms = false;
   Future<void>? _activeProgramLoad;
   bool _isReturningToFirst = false;
   bool _isApplyingProgressDrag = false;
@@ -109,25 +120,28 @@ class _MyNicheScreenState extends State<MyNicheScreen> {
     final selectedFilterValue = _selectedFilterValue;
     final isLoggedIn = await _isLoggedIn();
     if (!isLoggedIn) {
-      return ProgramService().fetchPrograms(
+      return (widget.programService ?? ProgramService()).fetchPrograms(
         chip: selectedFilterValue,
         page: page,
         size: _pageSize,
       );
     }
-    return TasteService().fetchTastePrograms(
+    return (widget.tasteService ?? TasteService()).fetchTastePrograms(
       chip: selectedFilterValue?.apiChip,
       page: page,
       size: _pageSize,
     );
   }
 
-  Future<void> _loadPrograms({required bool reset}) async {
+  Future<void> _loadPrograms({
+    required bool reset,
+    bool preserve = false,
+  }) async {
     if (!reset && _activeProgramLoad != null) {
       await _activeProgramLoad;
       return;
     }
-    final load = _performLoadPrograms(reset: reset);
+    final load = _performLoadPrograms(reset: reset, preserve: preserve);
     _activeProgramLoad = load;
     try {
       await load;
@@ -136,18 +150,24 @@ class _MyNicheScreenState extends State<MyNicheScreen> {
     }
   }
 
-  Future<void> _performLoadPrograms({required bool reset}) async {
+  Future<void> _performLoadPrograms({
+    required bool reset,
+    bool preserve = false,
+  }) async {
     if (!reset && (_isLoadingPrograms || !_hasNextPage)) return;
     final requestId = reset ? ++_programRequestId : _programRequestId;
     final requestedPage = reset ? 0 : _nextPage;
     setState(() {
       _isLoadingPrograms = true;
       if (reset) {
-        _programs = const [];
-        _currentProgramIndex = 0;
-        _totalPrograms = 0;
-        _nextPage = 0;
-        _hasNextPage = true;
+        if (!preserve) {
+          _programs = const [];
+          _hasLoadedPrograms = false;
+        }
+        if (!preserve) _currentProgramIndex = 0;
+        if (!preserve) _totalPrograms = 0;
+        if (!preserve) _nextPage = 0;
+        if (!preserve) _hasNextPage = true;
       }
     });
     try {
@@ -187,7 +207,10 @@ class _MyNicheScreenState extends State<MyNicheScreen> {
       }
     } finally {
       if (mounted && requestId == _programRequestId) {
-        setState(() => _isLoadingPrograms = false);
+        setState(() {
+          _isLoadingPrograms = false;
+          _hasLoadedPrograms = true;
+        });
       }
     }
   }
@@ -214,8 +237,10 @@ class _MyNicheScreenState extends State<MyNicheScreen> {
 
   Future<void> _loadKeywordStatus() async {
     try {
-      final availableKeywordsFuture = KeywordService().fetchTaggedKeywords();
-      final selectedKeywordsFuture = TasteService().fetchMyKeywords();
+      final availableKeywordsFuture =
+          (widget.keywordService ?? KeywordService()).fetchTaggedKeywords();
+      final selectedKeywordsFuture = (widget.tasteService ?? TasteService())
+          .fetchMyKeywords();
       final availableResult = await availableKeywordsFuture;
       final selectedResult = await selectedKeywordsFuture;
       final availableKeywords = availableResult
@@ -631,13 +656,28 @@ class _MyNicheScreenState extends State<MyNicheScreen> {
             ...ProgramType.values.map((type) => _buildFilterChip(type.label)),
           ],
         ),
-        Expanded(child: _buildProgramArea(loading: loading)),
+        Expanded(
+          child: AppRefreshIndicator(
+            onRefresh: () => _loadPrograms(reset: true, preserve: true),
+            child:
+                _programs.isEmpty &&
+                    !(loading || (_isLoadingPrograms && !_hasLoadedPrograms))
+                ? _buildEmptyPrograms()
+                : CustomScrollView(
+                    slivers: [
+                      SliverFillRemaining(
+                        child: _buildProgramArea(loading: loading),
+                      ),
+                    ],
+                  ),
+          ),
+        ),
       ],
     );
   }
 
   Widget _buildProgramArea({bool loading = false}) {
-    if ((loading || _isLoadingPrograms) && _programs.isEmpty) {
+    if ((loading || _isLoadingPrograms) && !_hasLoadedPrograms) {
       return const TasteCarouselSkeleton();
     }
     if (_programs.isEmpty) return _buildEmptyPrograms();

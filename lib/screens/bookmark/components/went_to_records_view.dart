@@ -1,3 +1,4 @@
+import 'package:muntum/components/app_refresh_indicator.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -84,6 +85,9 @@ class _WentToRecordsViewState extends State<WentToRecordsView> {
       return;
     }
 
+    final previousPages = Map<ProgramReaction, int>.of(_nextPages);
+    final previousAvailability = Map<ProgramReaction, bool>.of(_hasNextPages);
+
     if (reset) {
       _requestId++;
       for (final reaction in ProgramReaction.values) {
@@ -125,6 +129,12 @@ class _WentToRecordsViewState extends State<WentToRecordsView> {
     } catch (_) {
       if (!mounted || requestId != _requestId) return;
       setState(() {
+        _nextPages
+          ..clear()
+          ..addAll(previousPages);
+        _hasNextPages
+          ..clear()
+          ..addAll(previousAvailability);
         _errorMessage = '다녀온 기록을 불러오지 못했어요.';
         _hasLoaded = true;
       });
@@ -248,18 +258,23 @@ class _WentToRecordsViewState extends State<WentToRecordsView> {
       );
     }
     if (_errorMessage != null && _records.isEmpty) {
-      return _WentToMessage(
-        message: _errorMessage!,
-        actionText: '다시 시도',
-        onAction: () => _loadRecords(reset: true),
+      return AppRefreshIndicator.placeholder(
+        onRefresh: () => _loadRecords(reset: true),
+        child: _WentToMessage(
+          message: _errorMessage!,
+          actionText: '다시 시도',
+          onAction: () => _loadRecords(reset: true),
+        ),
       );
     }
     if (_records.isEmpty) {
-      return const _WentToMessage(message: '다녀온 기록이 없어요.');
+      return AppRefreshIndicator.placeholder(
+        onRefresh: () => _loadRecords(reset: true),
+        child: const _WentToMessage(message: '다녀온 기록이 없어요.'),
+      );
     }
 
-    return RefreshIndicator(
-      color: AppColors.gray900,
+    return AppRefreshIndicator(
       onRefresh: () => _loadRecords(reset: true),
       child: ListView.builder(
         controller: _scrollController,

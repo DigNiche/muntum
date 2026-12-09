@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:muntum/components/app_refresh_indicator.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:muntum/components/layout_skeletons.dart';
@@ -105,14 +106,14 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
       if (mounted) setState(() => _loadedOnce = true);
       return;
     }
-    if (reset) {
-      _nextPage = 0;
-      _hasNextPage = true;
-    }
     if (mounted) setState(() => _isLoading = true);
     try {
       final response = await (widget.scrapService ?? ScrapService())
-          .fetchMyScraps(page: _nextPage, size: 20, syncStore: false);
+          .fetchMyScraps(
+            page: reset ? 0 : _nextPage,
+            size: 20,
+            syncStore: false,
+          );
       final merged = reset
           ? <ProgramModel>[]
           : List<ProgramModel>.from(_programs);
@@ -132,7 +133,12 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
         _loadedOnce = true;
       });
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _loadedOnce = true;
+        });
+      }
     }
   }
 
@@ -206,12 +212,18 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
                   index: _selectedSection.index,
                   children: [
                     _programs.isEmpty
-                        ? const _EmptyBookmarkView()
-                        : _BookmarkGrid(
-                            programs: _programs,
-                            totalElements: _totalElements,
-                            controller: _scrollController,
-                            isLoading: _isLoading,
+                        ? AppRefreshIndicator.placeholder(
+                            onRefresh: () => _loadPrograms(reset: true),
+                            child: const _EmptyBookmarkView(),
+                          )
+                        : AppRefreshIndicator(
+                            onRefresh: () => _loadPrograms(reset: true),
+                            child: _BookmarkGrid(
+                              programs: _programs,
+                              totalElements: _totalElements,
+                              controller: _scrollController,
+                              isLoading: _isLoading,
+                            ),
                           ),
                     _hasOpenedWentToRecords
                         ? WentToRecordsView(

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:muntum/components/app_refresh_indicator.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:muntum/components/content_skeleton.dart';
@@ -20,7 +21,9 @@ import 'package:muntum/services/search_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key});
+  const SearchScreen({super.key, this.programService});
+
+  final ProgramService? programService;
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -40,6 +43,8 @@ class _SearchScreenState extends State<SearchScreen> {
   int _searchTotalElements = 0;
   bool _hasNextSearchPage = true;
   bool _isLoadingSearch = false;
+  bool _hasLoadedSearch = false;
+  bool _refreshingSearch = false;
   int _searchRequestId = 0;
   late Future<List<String>> _popularKeywordsFuture;
   late Future<List<String>> _allKeywordsFuture;
@@ -585,21 +590,28 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  Future<void> _loadSearchResults({required bool reset}) async {
+  Future<void> _loadSearchResults({
+    required bool reset,
+    bool preserve = false,
+  }) async {
     if (!reset && (_isLoadingSearch || !_hasNextSearchPage)) return;
     final requestId = reset ? ++_searchRequestId : _searchRequestId;
     final requestedPage = reset ? 0 : _nextSearchPage;
     setState(() {
       _isLoadingSearch = true;
+      _refreshingSearch = preserve;
       if (reset) {
-        _searchResults = const [];
-        _nextSearchPage = 0;
-        _searchTotalElements = 0;
-        _hasNextSearchPage = true;
+        if (!preserve) {
+          _searchResults = const [];
+          _hasLoadedSearch = false;
+        }
+        if (!preserve) _nextSearchPage = 0;
+        if (!preserve) _searchTotalElements = 0;
+        if (!preserve) _hasNextSearchPage = true;
       }
     });
     try {
-      final service = ProgramService();
+      final service = widget.programService ?? ProgramService();
       final query = _selectedKeywords.isEmpty ? searchText : '';
       final response = _selectedKeywords.isNotEmpty
           ? await service.fetchPrograms(
@@ -627,7 +639,11 @@ class _SearchScreenState extends State<SearchScreen> {
       });
     } finally {
       if (mounted && requestId == _searchRequestId) {
-        setState(() => _isLoadingSearch = false);
+        setState(() {
+          _isLoadingSearch = false;
+          _hasLoadedSearch = true;
+          _refreshingSearch = false;
+        });
       }
     }
   }
@@ -643,7 +659,7 @@ class _SearchScreenState extends State<SearchScreen> {
       child: Builder(
         builder: (context) {
           final results = _searchResults;
-          if (_isLoadingSearch && results.isEmpty) {
+          if (_isLoadingSearch && !_hasLoadedSearch) {
             return SkeletonPage(
               padding: EdgeInsets.symmetric(vertical: 10.h, horizontal: 20.w),
               child: Column(
@@ -659,46 +675,55 @@ class _SearchScreenState extends State<SearchScreen> {
             );
           }
           if (results.isEmpty) {
-            return Center(
-              child: Text(
-                "검색 결과가 없어요.",
-                style: AppTypography.body2.copyWith(color: AppColors.gray500),
+            return AppRefreshIndicator.placeholder(
+              onRefresh: () => _loadSearchResults(reset: true, preserve: true),
+              child: Center(
+                child: Text(
+                  "검색 결과가 없어요.",
+                  style: AppTypography.body2.copyWith(color: AppColors.gray500),
+                ),
               ),
             );
           }
-          return Container(
-            padding: EdgeInsets.symmetric(vertical: 10.h, horizontal: 20.w),
-            child: ListView.separated(
-              controller: _resultScrollController,
-              padding: EdgeInsets.zero,
-              itemBuilder: (context, index) {
-                if (index == 0) {
-                  return SectionHeader3(
-                    padding: null,
-                    text:
-                        '프로그램 ${_searchTotalElements > 0 ? _searchTotalElements : results.length}개',
-                    buttonName: '',
-                  );
-                }
+          return AppRefreshIndicator(
+            onRefresh: () => _loadSearchResults(reset: true, preserve: true),
+            child: Container(
+              padding: EdgeInsets.symmetric(vertical: 10.h, horizontal: 20.w),
+              child: ListView.separated(
+                controller: _resultScrollController,
+                padding: EdgeInsets.zero,
+                itemBuilder: (context, index) {
+                  if (index == 0) {
+                    return SectionHeader3(
+                      padding: null,
+                      text:
+                          '프로그램 ${_searchTotalElements > 0 ? _searchTotalElements : results.length}개',
+                      buttonName: '',
+                    );
+                  }
 
-                final resultIndex = index - 1;
-                if (resultIndex == results.length) {
+                  final resultIndex = index - 1;
+                  if (resultIndex == results.length) {
+                    return Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16.h),
+                      child: const ProgramListSkeleton(count: 1),
+                    );
+                  }
+                  final isLast = resultIndex == results.length - 1;
                   return Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16.h),
-                    child: const ProgramListSkeleton(count: 1),
+                    padding: EdgeInsets.only(bottom: isLast ? 40.h : 0),
+                    child: HorizontalCard(
+                      program: results[resultIndex],
+                      entrySource: 'search',
+                    ),
                   );
-                }
-                final isLast = resultIndex == results.length - 1;
-                return Padding(
-                  padding: EdgeInsets.only(bottom: isLast ? 40.h : 0),
-                  child: HorizontalCard(
-                    program: results[resultIndex],
-                    entrySource: 'search',
-                  ),
-                );
-              },
-              separatorBuilder: (context, index) => SizedBox(height: 16.h),
-              itemCount: 1 + results.length + (_isLoadingSearch ? 1 : 0),
+                },
+                separatorBuilder: (context, index) => SizedBox(height: 16.h),
+                itemCount:
+                    1 +
+                    results.length +
+                    (_isLoadingSearch && !_refreshingSearch ? 1 : 0),
+              ),
             ),
           );
         },
