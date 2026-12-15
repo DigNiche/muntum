@@ -1,4 +1,5 @@
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:muntum/stores/auth_state.dart';
 import 'package:muntum/stores/current_user_profile_image_store.dart';
 import 'package:muntum/services/analytics_service.dart';
@@ -8,7 +9,12 @@ class TokenStore {
 
   static final TokenStore instance = TokenStore._();
 
+  static const _sessionClearedKey = 'sessionCleared';
+
   String? _accessToken;
+  static const _secureStorage = FlutterSecureStorage(
+    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+  );
 
   String? get accessToken => _accessToken;
 
@@ -21,6 +27,14 @@ class TokenStore {
     String? role,
     String? authProvider,
   }) async {
+    // Only publish a session after its refresh token is stored successfully.
+    await _secureStorage.write(key: 'refreshToken', value: refreshToken);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('refreshToken');
+    if (prefs.getBool(_sessionClearedKey) == true &&
+        !await prefs.remove(_sessionClearedKey)) {
+      throw StateError('로그인 상태를 저장하지 못했어요. 다시 시도해주세요.');
+    }
     _accessToken = accessToken;
     AuthState.instance.replace(
       accessToken: accessToken,
@@ -29,8 +43,6 @@ class TokenStore {
       nickname: nickname,
       role: role,
     );
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('refreshToken', refreshToken);
     if (userId != null) {
       await prefs.setString('userId', userId);
     } else {
@@ -59,7 +71,16 @@ class TokenStore {
 
   Future<String?> readRefreshToken() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('refreshToken');
+    // A failed Keychain deletion must not restore a cleared/deleted account.
+    if (prefs.getBool(_sessionClearedKey) == true) return null;
+    final stored = await _secureStorage.read(key: 'refreshToken');
+    if (stored != null && stored.isNotEmpty) return stored;
+    final legacy = prefs.getString('refreshToken');
+    if (legacy == null || legacy.isEmpty) return null;
+    // Upgrade existing installations without requiring another login.
+    await _secureStorage.write(key: 'refreshToken', value: legacy);
+    await prefs.remove('refreshToken');
+    return legacy;
   }
 
   Future<String?> readEmail() async {
@@ -102,16 +123,48 @@ class TokenStore {
   }
 
   Future<void> clear() async {
+    // Clear memory before any fallible disk operation.
     _accessToken = null;
     AuthState.instance.clear();
     CurrentUserProfileImageStore.instance.clear();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('refreshToken');
-    await prefs.remove('userId');
-    await prefs.remove('email');
-    await prefs.remove('nickname');
-    await prefs.remove('role');
-    await prefs.remove('authProvider');
+
+    var cleanupFailed = false;
+    SharedPreferences? prefs;
+    try {
+      prefs = await SharedPreferences.getInstance();
+      if (!await prefs.setBool(_sessionClearedKey, true)) cleanupFailed = true;
+    } catch (_) {
+      cleanupFailed = true;
+    }
+    try {
+      await _secureStorage.delete(key: 'refreshToken');
+    } catch (_) {
+      cleanupFailed = true;
+    }
+    if (prefs != null) {
+      for (final key in [
+        'refreshToken',
+        'userId',
+        'email',
+        'nickname',
+        'role',
+        'authProvider',
+      ]) {
+        try {
+          if (!await prefs.remove(key)) cleanupFailed = true;
+        } catch (_) {
+          cleanupFailed = true;
+        }
+      }
+    }
     await AnalyticsService.instance.setUserId(null);
+    if (cleanupFailed) throw const SessionCleanupException();
   }
+}
+
+class SessionCleanupException implements Exception {
+  const SessionCleanupException();
+
+  @override
+  String toString() => '기기에서 로그인 정보를 완전히 삭제하지 못했어요.';
 }

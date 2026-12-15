@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:muntum/components/animated_scrap_icon.dart';
 import 'package:muntum/components/program_curator_badge.dart';
+import 'package:muntum/components/program_ended_badge.dart';
+import 'package:muntum/components/program_ended_overlay.dart';
 import 'package:muntum/constants/border_radius.dart';
 import 'package:muntum/constants/colors.dart';
 import 'package:muntum/constants/typography.dart';
@@ -14,17 +16,20 @@ class VerticalCard extends StatelessWidget {
   final ProgramModel program;
   final double? width;
   final String entrySource;
+  final bool showEndedState;
 
   const VerticalCard({
     super.key,
     required this.program,
     this.width,
     this.entrySource = 'unknown',
+    this.showEndedState = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final cardWidth = width ?? 160.w;
+    final isEnded = showEndedState && program.isEnded;
     return SizedBox(
       width: cardWidth,
       child: GestureDetector(
@@ -68,6 +73,14 @@ class VerticalCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (isEnded)
+                    const Positioned.fill(child: ProgramEndedOverlay()),
+                  if (isEnded)
+                    Positioned(
+                      left: 8.w,
+                      top: 10.h,
+                      child: const ProgramEndedBadge(),
+                    ),
                   if (program.hasCurator)
                     Positioned(
                       left: 8.w,
@@ -118,7 +131,7 @@ class VerticalCard extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.headline1.copyWith(
-                      color: AppColors.gray900,
+                      color: isEnded ? AppColors.gray800 : AppColors.gray900,
                     ),
                   ),
                   SizedBox(height: 4.h),
@@ -127,7 +140,7 @@ class VerticalCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.caption1.copyWith(
-                      color: AppColors.gray700,
+                      color: isEnded ? AppColors.gray500 : AppColors.gray700,
                     ),
                   ),
                   SizedBox(height: 2.h),
@@ -136,7 +149,7 @@ class VerticalCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.caption1.copyWith(
-                      color: AppColors.gray700,
+                      color: isEnded ? AppColors.gray500 : AppColors.gray700,
                     ),
                   ),
                 ],

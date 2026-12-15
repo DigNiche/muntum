@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:muntum/components/content_skeleton.dart';
 import 'package:muntum/components/profile_avatar.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -18,6 +19,8 @@ import 'package:muntum/screens/mypage/curator/written_program_list_page.dart';
 import 'package:muntum/screens/mypage/manager/announcement_manage_screen.dart';
 import 'package:muntum/screens/mypage/manager/curator_application_manage_screen.dart';
 import 'package:muntum/screens/mypage/manager/curation_manage_screen.dart';
+import 'package:muntum/screens/mypage/manager/editor_pick_manage_screen.dart';
+import 'package:muntum/screens/mypage/manager/keyword_manage_screen.dart';
 import 'package:muntum/screens/mypage/manager/program_manage_screen.dart';
 import 'package:muntum/screens/mypage/manager/program_report_manage_screen.dart';
 import 'package:muntum/screens/mypage/manager/user_manage_screen.dart';
@@ -132,11 +135,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     return FutureBuilder<bool>(
       future: _isLoggedInFuture,
+      initialData: AuthState.instance.isLoggedIn,
       builder: (context, snapshot) {
         final isLoggedIn = snapshot.data ?? false;
-        if (snapshot.connectionState == ConnectionState.done &&
-            isLoggedIn &&
-            !_profileDataLoaded) {
+        if (isLoggedIn && !_profileDataLoaded) {
           _loadAuthenticatedProfileData();
         }
 
@@ -215,12 +217,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 children: [
                                   FutureBuilder<int>(
                                     future: _keywordCountFuture,
-                                    builder: (context, snapshot) => Text(
-                                      '${snapshot.data ?? 0}',
-                                      style: AppTypography.button2.copyWith(
-                                        color: AppColors.gray900,
-                                      ),
-                                    ),
+                                    builder: (context, snapshot) =>
+                                        snapshot.connectionState !=
+                                            ConnectionState.done
+                                        ? SkeletonBlock(
+                                            width: 14.w,
+                                            height:
+                                                AppTypography
+                                                    .button2
+                                                    .fontSize! *
+                                                AppTypography.button2.height!,
+                                          )
+                                        : Text(
+                                            '${snapshot.data ?? 0}',
+                                            style: AppTypography.button2
+                                                .copyWith(
+                                                  color: AppColors.gray900,
+                                                ),
+                                          ),
                                   ),
                                   SizedBox(width: 8.w),
                                   SvgPicture.asset(
@@ -340,7 +354,7 @@ class _ProfileIdentity extends StatelessWidget {
             child: FutureBuilder<String?>(
               future: nicknameFuture,
               builder: (context, snapshot) => Text(
-                snapshot.data ?? '문화발굴단',
+                snapshot.data ?? AuthState.instance.nickname ?? '문화발굴단',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppTypography.title4.copyWith(color: AppColors.gray900),
@@ -448,6 +462,20 @@ class _AdminMenuSection extends StatelessWidget {
             ProfileMenuItem(
               text: '프로그램 관리',
               onTap: () => pushToScreen(context, ProgramManageScreen()),
+            ),
+            ProfileMenuItem(
+              text: '키워드 관리',
+              onTap: () {
+                if (AuthState.instance.isLoggedIn &&
+                    AuthState.instance.isAdmin) {
+                  pushToScreen(context, const KeywordManageScreen());
+                }
+              },
+            ),
+            ProfileMenuItem(
+              text: '에디터픽 관리',
+              onTap: () =>
+                  pushToScreen(context, const EditorPickManageScreen()),
             ),
             ProfileMenuItem(
               text: '사용자 제보 관리',

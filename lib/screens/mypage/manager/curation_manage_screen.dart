@@ -1,5 +1,7 @@
+import 'package:muntum/components/app_refresh_indicator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
+import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/api/api_exception.dart';
 import 'package:muntum/components/appbar.dart';
 import 'package:muntum/constants/colors.dart';
@@ -30,6 +32,7 @@ class _CurationManageScreenState extends State<CurationManageScreen> {
   final _hasMore = <CurationStatus, bool>{};
   CurationStatus _selected = CurationStatus.pending;
   bool _loading = true;
+  bool _hasLoaded = false;
   bool _loadingMore = false;
   String? _error;
   int _requestVersion = 0;
@@ -64,12 +67,14 @@ class _CurationManageScreenState extends State<CurationManageScreen> {
           _hasMore[status] = pages[i].hasMore;
         }
         _loading = false;
+        _hasLoaded = true;
       });
     } on ApiException catch (error) {
       if (mounted && version == _requestVersion) {
         setState(() {
           _error = error.message;
           _loading = false;
+          _hasLoaded = true;
         });
       }
     } catch (_) {
@@ -77,6 +82,7 @@ class _CurationManageScreenState extends State<CurationManageScreen> {
         setState(() {
           _error = '큐레이션 목록을 불러오지 못했어요.';
           _loading = false;
+          _hasLoaded = true;
         });
       }
     }
@@ -167,16 +173,23 @@ class _CurationManageScreenState extends State<CurationManageScreen> {
             Expanded(
               child: ColoredBox(
                 color: AppColors.backgroundNormal,
-                child: _loading
-                    ? const Center(child: CircularProgressIndicator())
-                    : _error != null
-                    ? Center(
-                        child: TextButton(
-                          onPressed: _load,
-                          child: Text('$_error\n다시 시도'),
+                child: _loading && !_hasLoaded
+                    ? ListLayoutSkeleton(
+                        type: SkeletonListType.review,
+                        showAction: _selected == CurationStatus.pending,
+                        padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 24.h),
+                      )
+                    : _error != null && items.isEmpty
+                    ? AppRefreshIndicator.placeholder(
+                        onRefresh: _load,
+                        child: Center(
+                          child: TextButton(
+                            onPressed: _load,
+                            child: Text('$_error\n다시 시도'),
+                          ),
                         ),
                       )
-                    : RefreshIndicator(
+                    : AppRefreshIndicator(
                         onRefresh: _load,
                         child: NotificationListener<ScrollNotification>(
                           onNotification: (notification) {
@@ -213,8 +226,10 @@ class _CurationManageScreenState extends State<CurationManageScreen> {
                                 );
                               }
                               if (index == items.length) {
-                                return const Center(
-                                  child: CircularProgressIndicator(),
+                                return ListItemLayoutSkeleton(
+                                  type: SkeletonListType.review,
+                                  showAction:
+                                      _selected == CurationStatus.pending,
                                 );
                               }
                               return Padding(

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:muntum/components/appbar.dart';
+import 'package:muntum/components/content_skeleton.dart';
 import 'package:muntum/components/popup_widget.dart';
 import 'package:muntum/constants/colors.dart';
 import 'package:muntum/constants/typography.dart';
@@ -14,10 +15,18 @@ class KeywordChangeScreen extends StatefulWidget {
   final bool initiallyEditing;
   final bool popAfterSave;
 
+  /// Supplies the keyword catalog, for example in widget tests.
+  final KeywordService? keywordService;
+
+  /// Supplies and saves the user's selected keywords.
+  final TasteService? tasteService;
+
   const KeywordChangeScreen({
     super.key,
     this.initiallyEditing = false,
     this.popAfterSave = false,
+    this.keywordService,
+    this.tasteService,
   });
 
   @override
@@ -31,6 +40,7 @@ class _KeywordChangeScreenState extends State<KeywordChangeScreen> {
   List<String> _allKeywords = const [];
   final Set<String> _savedKeywords = {};
   final Set<String> _selectedKeywords = {};
+  late final _tasteService = widget.tasteService ?? TasteService();
 
   bool get _hasChanges => !_isSameKeywords(_savedKeywords, _selectedKeywords);
   bool get _canSave =>
@@ -46,8 +56,9 @@ class _KeywordChangeScreenState extends State<KeywordChangeScreen> {
   Future<void> _loadKeywords() async {
     setState(() => _isLoading = true);
     try {
-      final allResult = await KeywordService().fetchTaggedKeywords();
-      final selectedResult = await TasteService().fetchMyKeywords();
+      final allResult = await (widget.keywordService ?? KeywordService())
+          .fetchTaggedKeywords();
+      final selectedResult = await _tasteService.fetchMyKeywords();
       final selected = selectedResult.selectedKeywords
           .map((keyword) => keyword.name)
           .toList();
@@ -101,7 +112,7 @@ class _KeywordChangeScreenState extends State<KeywordChangeScreen> {
   Future<void> _saveAndExitEdit() async {
     setState(() => _isSaving = true);
     try {
-      await TasteService().saveMyKeywords(_selectedKeywords.toList());
+      await _tasteService.saveMyKeywords(_selectedKeywords.toList());
       UserPreferenceStore.instance.updateKeywords(_selectedKeywords);
       if (!mounted) return;
       if (widget.popAfterSave) {
@@ -139,7 +150,7 @@ class _KeywordChangeScreenState extends State<KeywordChangeScreen> {
     }
 
     if (!_hasChanges) {
-      setState(() => isEdit = false);
+      _leaveEditWithoutSaving();
       return;
     }
 
@@ -150,13 +161,8 @@ class _KeywordChangeScreenState extends State<KeywordChangeScreen> {
       text1: '나가기',
       text2: '저장하기',
       onText1Tap: () {
-        Navigator.pop(context);
-        setState(() {
-          _selectedKeywords
-            ..clear()
-            ..addAll(_savedKeywords);
-          isEdit = false;
-        });
+        Navigator.of(context, rootNavigator: true).pop();
+        _leaveEditWithoutSaving();
       },
       onText2Tap: () async {
         if (_selectedKeywords.length < 3) {
@@ -168,6 +174,19 @@ class _KeywordChangeScreenState extends State<KeywordChangeScreen> {
         await _saveAndExitEdit();
       },
     );
+  }
+
+  void _leaveEditWithoutSaving() {
+    if (widget.initiallyEditing && widget.popAfterSave) {
+      Navigator.pop(context);
+      return;
+    }
+    setState(() {
+      _selectedKeywords
+        ..clear()
+        ..addAll(_savedKeywords);
+      isEdit = false;
+    });
   }
 
   Future<void> _confirmDeleteKeyword(String keyword) async {
@@ -199,7 +218,7 @@ class _KeywordChangeScreenState extends State<KeywordChangeScreen> {
     });
     try {
       showAppToast(context, "'$keyword' 키워드가 삭제되었습니다.", showIcon: false);
-      await TasteService().saveMyKeywords(_selectedKeywords.toList());
+      await _tasteService.saveMyKeywords(_selectedKeywords.toList());
       UserPreferenceStore.instance.updateKeywords(_selectedKeywords);
     } catch (error) {
       if (!mounted) return;
@@ -260,20 +279,53 @@ class _KeywordChangeScreenState extends State<KeywordChangeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    isEdit
-                        ? "내 키워드(${_selectedKeywords.length}/${_allKeywords.length})"
-                        : "내 키워드(${_selectedKeywords.length})",
-                    style: AppTypography.headline2.copyWith(
-                      color: AppColors.gray900,
+                  if (_isLoading)
+                    Row(
+                      children: [
+                        Text(
+                          '내 키워드',
+                          style: AppTypography.headline2.copyWith(
+                            color: AppColors.gray900,
+                          ),
+                        ),
+                        SizedBox(width: 6.w),
+                        SkeletonBlock(width: 36.w, height: 18.h),
+                      ],
+                    )
+                  else
+                    Text(
+                      isEdit
+                          ? "내 키워드(${_selectedKeywords.length}/${_allKeywords.length})"
+                          : "내 키워드(${_selectedKeywords.length})",
+                      style: AppTypography.headline2.copyWith(
+                        color: AppColors.gray900,
+                      ),
                     ),
-                  ),
                   SizedBox(height: 20.h),
                   Expanded(
                     child: _isLoading
-                        ? const Center(
-                            child: CircularProgressIndicator(
-                              color: AppColors.gray900,
+                        ? Semantics(
+                            label: '키워드 불러오는 중',
+                            child: ListView.builder(
+                              padding: EdgeInsets.zero,
+                              itemCount: 10,
+                              itemBuilder: (context, index) => Padding(
+                                padding: EdgeInsets.symmetric(vertical: 12.h),
+                                child: Row(
+                                  spacing: 12.w,
+                                  children: [
+                                    SkeletonBlock(
+                                      width: 20.w,
+                                      height: 20.h,
+                                      radius: 999,
+                                    ),
+                                    SkeletonBlock(
+                                      width: (index.isEven ? 120 : 145).w,
+                                      height: 15.h,
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           )
                         : SingleChildScrollView(

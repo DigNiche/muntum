@@ -1,6 +1,8 @@
+import 'package:muntum/components/app_refresh_indicator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/components/appbar.dart';
 import 'package:muntum/constants/colors.dart';
 import 'package:muntum/constants/typography.dart';
@@ -75,23 +77,30 @@ class _CuratorApplicationHistoryScreenState
               future: _applicationsFuture,
               builder: (context, snapshot) {
                 if (snapshot.connectionState != ConnectionState.done) {
-                  return const Center(
-                    child: CircularProgressIndicator(color: AppColors.gray900),
+                  return ListLayoutSkeleton(
+                    type: SkeletonListType.applicationHistory,
+                    padding: EdgeInsets.fromLTRB(20.w, 0, 20.w, 40.h),
+                    spacing: 1,
                   );
                 }
                 if (snapshot.hasError) {
-                  return _HistoryMessage(
-                    message: '지원 내역을 불러오지 못했어요.',
-                    buttonText: '다시 시도',
-                    onTap: _retry,
+                  return AppRefreshIndicator.placeholder(
+                    onRefresh: _refresh,
+                    child: _HistoryMessage(
+                      message: '지원 내역을 불러오지 못했어요.',
+                      buttonText: '다시 시도',
+                      onTap: _retry,
+                    ),
                   );
                 }
                 final applications = snapshot.data ?? const [];
                 if (applications.isEmpty) {
-                  return const _HistoryMessage(message: '아직 지원 내역이 없어요.');
+                  return AppRefreshIndicator.placeholder(
+                    onRefresh: _refresh,
+                    child: const _HistoryMessage(message: '아직 지원 내역이 없어요.'),
+                  );
                 }
-                return RefreshIndicator(
-                  color: AppColors.gray900,
+                return AppRefreshIndicator(
                   onRefresh: _refresh,
                   child: ListView.separated(
                     padding: EdgeInsets.fromLTRB(20.w, 0, 20.w, 40.h),

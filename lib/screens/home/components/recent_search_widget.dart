@@ -34,7 +34,10 @@ class RecentSearchWidget extends StatelessWidget {
               height: 24.r,
               child: SvgPicture.asset(
                 'assets/icons/close.svg',
-                color: AppColors.gray500,
+                colorFilter: const ColorFilter.mode(
+                  AppColors.gray500,
+                  BlendMode.srcIn,
+                ),
               ),
             ),
           ),

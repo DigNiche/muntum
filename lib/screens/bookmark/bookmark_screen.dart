@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:muntum/components/app_refresh_indicator.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/api/token_store.dart';
 import 'package:muntum/components/app_color_transition.dart';
 import 'package:muntum/components/button_solid.dart';
@@ -13,13 +15,22 @@ import 'package:muntum/screens/bookmark/components/went_to_records_view.dart';
 import 'package:muntum/screens/home/components/section_header.dart';
 import 'package:muntum/screens/onboarding/initial_screen.dart';
 import 'package:muntum/services/scrap_service.dart';
+import 'package:muntum/services/program_reaction_service.dart';
 import 'package:muntum/stores/program_scrap_store.dart';
 
 class BookmarkScreen extends StatefulWidget {
   final List<ProgramModel>? programs;
   final bool isActive;
+  final ScrapService? scrapService;
+  final ProgramReactionService? reactionService;
 
-  const BookmarkScreen({super.key, this.programs, this.isActive = true});
+  const BookmarkScreen({
+    super.key,
+    this.programs,
+    this.isActive = true,
+    this.scrapService,
+    this.reactionService,
+  });
 
   @override
   State<BookmarkScreen> createState() => _BookmarkScreenState();
@@ -95,17 +106,14 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
       if (mounted) setState(() => _loadedOnce = true);
       return;
     }
-    if (reset) {
-      _nextPage = 0;
-      _hasNextPage = true;
-    }
     if (mounted) setState(() => _isLoading = true);
     try {
-      final response = await ScrapService().fetchMyScraps(
-        page: _nextPage,
-        size: 20,
-        syncStore: false,
-      );
+      final response = await (widget.scrapService ?? ScrapService())
+          .fetchMyScraps(
+            page: reset ? 0 : _nextPage,
+            size: 20,
+            syncStore: false,
+          );
       final merged = reset
           ? <ProgramModel>[]
           : List<ProgramModel>.from(_programs);
@@ -125,7 +133,12 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
         _loadedOnce = true;
       });
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _loadedOnce = true;
+        });
+      }
     }
   }
 
@@ -170,31 +183,51 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
               builder: (context, loginSnapshot) {
                 final isLoggedIn = loginSnapshot.data ?? false;
                 if (loginSnapshot.connectionState != ConnectionState.done) {
-                  return const Center(
-                    child: CircularProgressIndicator(color: AppColors.gray900),
-                  );
+                  return _selectedSection == _BookmarkSection.scraps
+                      ? SkeletonPage(
+                          padding: EdgeInsets.symmetric(horizontal: 20.w),
+                          child: const BookmarkGridSkeleton(),
+                        )
+                      : const SkeletonPage(
+                          child: Column(
+                            children: [
+                              VisitRecordSkeleton(),
+                              VisitRecordSkeleton(),
+                            ],
+                          ),
+                        );
                 }
                 if (!isLoggedIn) {
                   return const _GuestBookmarkView();
                 }
-                if (!_loadedOnce && _isLoading) {
-                  return const Center(
-                    child: CircularProgressIndicator(color: AppColors.gray900),
+                if (!_loadedOnce &&
+                    _isLoading &&
+                    _selectedSection == _BookmarkSection.scraps) {
+                  return SkeletonPage(
+                    padding: EdgeInsets.symmetric(horizontal: 20.w),
+                    child: const BookmarkGridSkeleton(),
                   );
                 }
                 return IndexedStack(
                   index: _selectedSection.index,
                   children: [
                     _programs.isEmpty
-                        ? const _EmptyBookmarkView()
-                        : _BookmarkGrid(
-                            programs: _programs,
-                            totalElements: _totalElements,
-                            controller: _scrollController,
-                            isLoading: _isLoading,
+                        ? AppRefreshIndicator.placeholder(
+                            onRefresh: () => _loadPrograms(reset: true),
+                            child: const _EmptyBookmarkView(),
+                          )
+                        : AppRefreshIndicator(
+                            onRefresh: () => _loadPrograms(reset: true),
+                            child: _BookmarkGrid(
+                              programs: _programs,
+                              totalElements: _totalElements,
+                              controller: _scrollController,
+                              isLoading: _isLoading,
+                            ),
                           ),
                     _hasOpenedWentToRecords
                         ? WentToRecordsView(
+                            service: widget.reactionService,
                             isActive:
                                 widget.isActive &&
                                 _selectedSection ==
@@ -330,6 +363,7 @@ class _BookmarkGrid extends StatelessWidget {
                 return VerticalCard(
                   program: program,
                   entrySource: 'scrap',
+                  showEndedState: true,
                   width:
                       ((MediaQuery.of(context).size.width - 40.w - 14.w) / 2),
                 );
@@ -338,9 +372,7 @@ class _BookmarkGrid extends StatelessWidget {
             if (isLoading)
               Padding(
                 padding: EdgeInsets.symmetric(vertical: 24.h),
-                child: const Center(
-                  child: CircularProgressIndicator(color: AppColors.gray900),
-                ),
+                child: const BookmarkGridSkeleton(count: 2, showCount: false),
               ),
           ],
         ),

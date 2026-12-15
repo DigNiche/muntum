@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/components/author_profile.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
@@ -201,7 +202,10 @@ class _CurationReviewScreenState extends State<CurationReviewScreen> {
             ),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? CurationReviewSkeleton(
+                      showLinkedProgram:
+                          widget.summary.curation.programId?.isNotEmpty == true,
+                    )
                   : _error != null
                   ? Center(
                       child: TextButton(
@@ -676,7 +680,9 @@ class _ProgramSearchSheetState extends State<_ProgramSearchSheet> {
             SizedBox(height: 12.h),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const ListItemLayoutSkeleton(
+                      type: SkeletonListType.programPicker,
+                    )
                   : _error != null
                   ? Center(
                       child: TextButton(

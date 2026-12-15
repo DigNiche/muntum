@@ -22,6 +22,9 @@ class MapSheetLayout {
   double get displacement => viewportHeight * (extent - initialExtent);
   double get locationBottom => initialLocationBottom + displacement;
   double get searchBottom => initialSearchBottom + displacement;
+  // Keep location actions away from the filters while the list is raised.
+  // Allow a small tolerance for the sheet's snap-animation rounding.
+  bool get showLocationControls => extent <= initialExtent + 0.001;
   EdgeInsets get contentPadding =>
       EdgeInsets.only(top: topPadding, bottom: sheetHeight);
 }

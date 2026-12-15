@@ -7,20 +7,26 @@ import 'package:muntum/utils/tablet_text_layout.dart';
 class SectionHeader1 extends StatelessWidget {
   final String text;
   final String buttonName;
-  final VoidCallback onButtonTap;
+  final VoidCallback? onButtonTap;
   final double? horizontalPadding;
   final double? verticalPadding;
+  final bool wrapTitle;
   const SectionHeader1({
     super.key,
     required this.text,
     required this.buttonName,
-    required this.onButtonTap,
+    this.onButtonTap,
     this.horizontalPadding,
     this.verticalPadding,
+    this.wrapTitle = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final title = Text(
+      text,
+      style: AppTypography.title3.copyWith(color: AppColors.gray900),
+    );
     return Container(
       color: Colors.transparent,
       padding: EdgeInsets.symmetric(
@@ -30,17 +36,15 @@ class SectionHeader1 extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            text,
-            style: AppTypography.title3.copyWith(color: AppColors.gray900),
-          ),
-          GestureDetector(
-            onTap: onButtonTap,
-            child: Text(
-              buttonName,
-              style: AppTypography.button3.copyWith(color: AppColors.gray500),
+          if (wrapTitle) Flexible(child: title) else title,
+          if (buttonName.isNotEmpty)
+            GestureDetector(
+              onTap: onButtonTap,
+              child: Text(
+                buttonName,
+                style: AppTypography.button3.copyWith(color: AppColors.gray500),
+              ),
             ),
-          ),
         ],
       ),
     );

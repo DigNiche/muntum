@@ -5,6 +5,7 @@ import 'package:flutter_naver_map/flutter_naver_map.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/constants/colors.dart';
 import 'package:muntum/components/filter_chip.dart';
 import 'package:muntum/components/popup_widget.dart';
@@ -937,12 +938,7 @@ class _MapScreenState extends State<MapScreen> {
   @override
   Widget build(BuildContext context) {
     if (!_initialLocationResolved || _initialMapCenter == null) {
-      return const ColoredBox(
-        color: AppColors.white,
-        child: Center(
-          child: CircularProgressIndicator(color: AppColors.gray900),
-        ),
-      );
+      return Stack(children: [const MapLayoutSkeleton(), _buildMapControls()]);
     }
 
     return LayoutBuilder(
@@ -966,6 +962,72 @@ class _MapScreenState extends State<MapScreen> {
       ),
     );
   }
+
+  Widget _buildMapControls() => widget.onBack == null
+      ? Column(
+          children: [
+            SizedBox(height: 50.h),
+            Padding(
+              padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 8.h),
+              child: SearchBarWidget(
+                controller: _searchbarController,
+                backgroundColor: AppColors.white,
+                readOnly: true,
+                onTap: _openSearchScreen,
+              ),
+            ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              padding: EdgeInsets.symmetric(horizontal: 20.w),
+              child: Row(
+                spacing: 6.w,
+                children: [
+                  _buildMapFilterChip(Filter.nowHot, '🔥지금핫한'),
+                  _buildMapFilterChip(Filter.free, '무료'),
+                  _buildMapFilterChip(Filter.thisWeek, '이번주'),
+                  _buildMapFilterChip(Filter.noReservation, '예약없이'),
+                  ...ProgramType.values.map(
+                    (type) => _buildMapFilterChip(type.filter, type.label),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        )
+      : Positioned(
+          left: 20.w,
+          top: 70.h,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onBack,
+            child: Container(
+              width: 48.w,
+              height: 48.w,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.white,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF10110F).withValues(alpha: 0.1),
+                    offset: const Offset(0, 4),
+                    blurRadius: 12,
+                  ),
+                ],
+              ),
+              child: SvgPicture.asset(
+                'assets/icons/arrow_left-small.svg',
+                width: 24.w,
+                height: 24.h,
+                colorFilter: const ColorFilter.mode(
+                  AppColors.gray900,
+                  BlendMode.srcIn,
+                ),
+              ),
+            ),
+          ),
+        );
 
   Widget _buildMapContent(
     BuildContext context,
@@ -1024,73 +1086,10 @@ class _MapScreenState extends State<MapScreen> {
             }
           },
         ),
-        if (widget.onBack == null)
-          Column(
-            children: [
-              SizedBox(height: 50.h),
-              Padding(
-                padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 8.h),
-                child: SearchBarWidget(
-                  controller: _searchbarController,
-                  backgroundColor: AppColors.white,
-                  readOnly: true,
-                  onTap: _openSearchScreen,
-                ),
-              ),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                clipBehavior: Clip.none,
-                padding: EdgeInsets.symmetric(horizontal: 20.w),
-                child: Row(
-                  spacing: 6.w,
-                  children: [
-                    _buildMapFilterChip(Filter.nowHot, '🔥지금핫한'),
-                    _buildMapFilterChip(Filter.free, '무료'),
-                    _buildMapFilterChip(Filter.thisWeek, '이번주'),
-                    _buildMapFilterChip(Filter.noReservation, '예약없이'),
-                    ...ProgramType.values.map(
-                      (type) => _buildMapFilterChip(type.filter, type.label),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          )
-        else
-          Positioned(
-            left: 20.w,
-            top: 70.h,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: widget.onBack,
-              child: Container(
-                width: 48.w,
-                height: 48.w,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.white,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF10110F).withValues(alpha: 0.1),
-                      offset: const Offset(0, 4),
-                      blurRadius: 12,
-                    ),
-                  ],
-                ),
-                child: SvgPicture.asset(
-                  'assets/icons/arrow_left-small.svg',
-                  width: 24.w,
-                  height: 24.h,
-                  colorFilter: const ColorFilter.mode(
-                    AppColors.gray900,
-                    BlendMode.srcIn,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        if (!_isProgramFocusMode && _showSearchHereButton)
+        _buildMapControls(),
+        if (!_isProgramFocusMode &&
+            _showSearchHereButton &&
+            layout.showLocationControls)
           Positioned(
             left: 0,
             right: 0,
@@ -1106,7 +1105,7 @@ class _MapScreenState extends State<MapScreen> {
               ),
             ),
           ),
-        if (!_isProgramFocusMode)
+        if (!_isProgramFocusMode && layout.showLocationControls)
           Positioned(
             right: 20.w,
             bottom: layout.locationBottom,

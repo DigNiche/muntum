@@ -5,7 +5,8 @@ class ApiEndpoints {
   static const signupEmailSendCode = '/api/v1/auth/email/send-code';
   static const signupEmailVerifyCode = '/api/v1/auth/email/verify-code';
   static const login = '/api/v1/auth/login';
-  static const socialLogin = '/api/v1/auth/social/login';
+  static const socialPrepare = '/api/v1/auth/social/prepare';
+  static const socialSignup = '/api/v1/auth/social/signup';
   static const refresh = '/api/v1/auth/refresh';
   static const logout = '/api/v1/auth/logout';
   static const passwordFind = '/api/v1/auth/password/find';
@@ -15,6 +16,7 @@ class ApiEndpoints {
   static const nickname = '/api/v1/users/me/nickname';
   static const password = '/api/v1/users/me/password';
   static const termsConsent = '/api/v1/users/me/terms';
+  static const activeTerms = '/api/v1/terms/active';
   static const me = '/api/v1/users/me';
   static const profileImage = '/api/v1/users/me/profile-image';
   static const adminUsers = '/api/v1/admin/users';
@@ -47,6 +49,7 @@ class ApiEndpoints {
       '${managerCuration(id)}/request-changes';
 
   static const keywords = '/api/v1/keywords';
+  static const registerKeyword = '/api/v1/keywords/taste/keyword';
   static const taggedKeywords = '/api/v1/keywords/tagged';
   static const topKeywords = '/api/v1/keywords/top';
   static String keyword(String id) => '/api/v1/keywords/$id';
@@ -55,9 +58,20 @@ class ApiEndpoints {
   static const myTasteKeywords = '/api/v1/taste/me/keywords';
   static const myTastePrograms = '/api/v1/taste/me';
 
+  static const editorPicks = '/api/v1/editor-picks';
+  static String editorPick(String id) => '$editorPicks/$id';
+  static const managerEditorPicks = '/api/v1/manager/editor-picks';
+  static String managerEditorPick(String id) => '$managerEditorPicks/$id';
+
   static const programs = '/api/v1/programs';
   static const programsHot = '/api/v1/programs/hot';
+  static const programsVibeMateRecommend =
+      '/api/v1/programs/me/vibe-mate-recommend';
   static const programsHotKeywords = '/api/v1/programs/hot-keywords';
+  static const programsMostSelectedTastes =
+      '/api/v1/programs/most-selected-tastes';
+  static const programsMostSelectedTastesRandom =
+      '/api/v1/programs/most-selected-tastes-random';
   static const programsClosingSoon = '/api/v1/programs/closing-soon';
   static const programsMap = '/api/v1/programs/map';
   static const programsNearby = '/api/v1/programs/nearby';

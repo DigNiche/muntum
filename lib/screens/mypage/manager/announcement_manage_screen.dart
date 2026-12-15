@@ -1,6 +1,8 @@
+import 'package:muntum/components/app_refresh_indicator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/components/appbar.dart';
 import 'package:muntum/components/popup_widget.dart';
 import 'package:muntum/constants/colors.dart';
@@ -14,7 +16,9 @@ import 'package:muntum/utils/app_toast.dart';
 enum _AnnouncementAction { edit, delete }
 
 class AnnouncementManageScreen extends StatefulWidget {
-  const AnnouncementManageScreen({super.key});
+  const AnnouncementManageScreen({super.key, this.service});
+
+  final AnnouncementService? service;
 
   @override
   State<AnnouncementManageScreen> createState() =>
@@ -24,12 +28,13 @@ class AnnouncementManageScreen extends StatefulWidget {
 class _AnnouncementManageScreenState extends State<AnnouncementManageScreen> {
   static const int _pageSize = 20;
 
-  final _service = AnnouncementService();
+  late final _service = widget.service ?? AnnouncementService();
   final _scrollController = ScrollController();
   final List<AnnouncementModel> _announcements = [];
   int _nextPage = 0;
   bool _hasNext = true;
   bool _isLoading = false;
+  bool _hasLoaded = false;
   bool _isLoadingMore = false;
   String? _errorMessage;
 
@@ -54,12 +59,18 @@ class _AnnouncementManageScreenState extends State<AnnouncementManageScreen> {
     }
   }
 
-  Future<void> _loadAnnouncements({bool reset = false}) async {
+  Future<void> _loadAnnouncements({
+    bool reset = false,
+    bool preserve = false,
+  }) async {
     if (reset) {
       setState(() {
-        _announcements.clear();
-        _nextPage = 0;
-        _hasNext = true;
+        if (!preserve) {
+          _announcements.clear();
+          _hasLoaded = false;
+        }
+        if (!preserve) _nextPage = 0;
+        if (!preserve) _hasNext = true;
         _isLoading = true;
         _errorMessage = null;
       });
@@ -93,6 +104,7 @@ class _AnnouncementManageScreenState extends State<AnnouncementManageScreen> {
       if (mounted) {
         setState(() {
           _isLoading = false;
+          _hasLoaded = true;
           _isLoadingMore = false;
         });
       }
@@ -213,24 +225,31 @@ class _AnnouncementManageScreenState extends State<AnnouncementManageScreen> {
   }
 
   Widget _buildContent() {
-    if (_isLoading && _announcements.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.gray900),
+    if (_isLoading && !_hasLoaded) {
+      return ListLayoutSkeleton(
+        type: SkeletonListType.managerNotice,
+        padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 30.h),
+        spacing: 0,
       );
     }
     if (_errorMessage != null && _announcements.isEmpty) {
-      return _AnnouncementMessage(
-        message: '공지사항을 불러오지 못했어요.',
-        onTap: () => _loadAnnouncements(reset: true),
+      return AppRefreshIndicator.placeholder(
+        onRefresh: () => _loadAnnouncements(reset: true, preserve: true),
+        child: _AnnouncementMessage(
+          message: '공지사항을 불러오지 못했어요.',
+          onTap: () => _loadAnnouncements(reset: true),
+        ),
       );
     }
     if (_announcements.isEmpty) {
-      return const _AnnouncementMessage(message: '등록된 공지사항이 없어요.');
+      return AppRefreshIndicator.placeholder(
+        onRefresh: () => _loadAnnouncements(reset: true, preserve: true),
+        child: const _AnnouncementMessage(message: '등록된 공지사항이 없어요.'),
+      );
     }
 
-    return RefreshIndicator(
-      color: AppColors.gray900,
-      onRefresh: () => _loadAnnouncements(reset: true),
+    return AppRefreshIndicator(
+      onRefresh: () => _loadAnnouncements(reset: true, preserve: true),
       child: ListView.builder(
         controller: _scrollController,
         padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 30.h),
@@ -239,8 +258,8 @@ class _AnnouncementManageScreenState extends State<AnnouncementManageScreen> {
           if (index == _announcements.length) {
             return Padding(
               padding: EdgeInsets.all(16.r),
-              child: const Center(
-                child: CircularProgressIndicator(color: AppColors.gray900),
+              child: const ListItemLayoutSkeleton(
+                type: SkeletonListType.managerNotice,
               ),
             );
           }

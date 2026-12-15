@@ -16,6 +16,7 @@ class SearchBarWidget extends StatefulWidget {
   final VoidCallback? onTap;
   final bool readOnly;
   final bool autofocus;
+  final String hintText;
 
   const SearchBarWidget({
     super.key,
@@ -28,6 +29,7 @@ class SearchBarWidget extends StatefulWidget {
     this.onTap,
     this.readOnly = false,
     this.autofocus = false,
+    this.hintText = '새로운 곳을 발견해보세요.',
   });
 
   @override
@@ -96,7 +98,10 @@ class _SearchBarWidgetState extends State<SearchBarWidget> {
                   height: 24.h,
                   child: SvgPicture.asset(
                     'assets/icons/search.svg',
-                    color: AppColors.gray900,
+                    colorFilter: const ColorFilter.mode(
+                      AppColors.gray900,
+                      BlendMode.srcIn,
+                    ),
                     width: 18.w,
                     height: 18.h,
                   ),
@@ -117,7 +122,7 @@ class _SearchBarWidgetState extends State<SearchBarWidget> {
                           decoration: InputDecoration(
                             isDense: true,
                             contentPadding: EdgeInsets.zero,
-                            hintText: "새로운 곳을 발견해보세요.",
+                            hintText: widget.hintText,
                             hintStyle: AppTypography.body2.copyWith(
                               color: AppColors.gray500,
                             ),
@@ -143,7 +148,10 @@ class _SearchBarWidgetState extends State<SearchBarWidget> {
                                         ),
                                         child: SvgPicture.asset(
                                           'assets/icons/close.svg',
-                                          color: AppColors.white,
+                                          colorFilter: const ColorFilter.mode(
+                                            AppColors.white,
+                                            BlendMode.srcIn,
+                                          ),
                                         ),
                                       ),
                                     ),

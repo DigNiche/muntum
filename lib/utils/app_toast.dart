@@ -1,9 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
-import 'package:flutter_svg/svg.dart';
-import 'package:muntum/constants/border_radius.dart';
-import 'package:muntum/constants/colors.dart';
-import 'package:muntum/constants/typography.dart';
+import 'package:muntum/components/app_toast_content.dart';
 
 void showAppToast(
   BuildContext context,
@@ -23,43 +20,11 @@ void showAppToast(
         margin: EdgeInsets.fromLTRB(20.w, 0, 20.w, 20.h),
         padding: EdgeInsets.zero,
         duration: duration,
-        content: Container(
-          padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
-          decoration: BoxDecoration(
-            color: AppColors.dimStrong.withValues(alpha: 0.7),
-            borderRadius: BorderRadius.circular(AppBorderRadius.radius_8),
-          ),
-          child: Row(
-            children: [
-              if (showIcon)
-                Container(
-                  width: 16.r,
-                  height: 16.r,
-                  decoration: BoxDecoration(
-                    color: isError ? AppColors.white : AppColors.primary500,
-                    shape: BoxShape.circle,
-                  ),
-                  child: SvgPicture.asset(
-                    isError
-                        ? 'assets/icons/error.svg'
-                        : 'assets/icons/check.svg',
-                    width: 14.r,
-                    color: isError ? AppColors.error : AppColors.white,
-                  ),
-                ),
-              SizedBox(width: 10.w),
-              Expanded(
-                child: Text(
-                  message,
-                  maxLines: maxLines,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.headline3.copyWith(
-                    color: AppColors.white,
-                  ),
-                ),
-              ),
-            ],
-          ),
+        content: AppToastContent(
+          message: message,
+          isError: isError,
+          showIcon: showIcon,
+          maxLines: maxLines,
         ),
       ),
     );

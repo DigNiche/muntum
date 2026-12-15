@@ -1,8 +1,12 @@
+import 'package:muntum/components/app_refresh_indicator.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:muntum/components/layout_skeletons.dart';
+import 'package:muntum/components/program_ended_overlay.dart';
+import 'package:muntum/components/program_ended_badge.dart';
 import 'package:muntum/api/api_response.dart';
 import 'package:muntum/constants/border_radius.dart';
 import 'package:muntum/constants/colors.dart';
@@ -81,6 +85,9 @@ class _WentToRecordsViewState extends State<WentToRecordsView> {
       return;
     }
 
+    final previousPages = Map<ProgramReaction, int>.of(_nextPages);
+    final previousAvailability = Map<ProgramReaction, bool>.of(_hasNextPages);
+
     if (reset) {
       _requestId++;
       for (final reaction in ProgramReaction.values) {
@@ -122,6 +129,12 @@ class _WentToRecordsViewState extends State<WentToRecordsView> {
     } catch (_) {
       if (!mounted || requestId != _requestId) return;
       setState(() {
+        _nextPages
+          ..clear()
+          ..addAll(previousPages);
+        _hasNextPages
+          ..clear()
+          ..addAll(previousAvailability);
         _errorMessage = '다녀온 기록을 불러오지 못했어요.';
         _hasLoaded = true;
       });
@@ -234,23 +247,34 @@ class _WentToRecordsViewState extends State<WentToRecordsView> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading && !_hasLoaded) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.gray900),
+      return const SkeletonPage(
+        child: Column(
+          children: [
+            VisitRecordSkeleton(),
+            VisitRecordSkeleton(),
+            VisitRecordSkeleton(),
+          ],
+        ),
       );
     }
     if (_errorMessage != null && _records.isEmpty) {
-      return _WentToMessage(
-        message: _errorMessage!,
-        actionText: '다시 시도',
-        onAction: () => _loadRecords(reset: true),
+      return AppRefreshIndicator.placeholder(
+        onRefresh: () => _loadRecords(reset: true),
+        child: _WentToMessage(
+          message: _errorMessage!,
+          actionText: '다시 시도',
+          onAction: () => _loadRecords(reset: true),
+        ),
       );
     }
     if (_records.isEmpty) {
-      return const _WentToMessage(message: '다녀온 기록이 없어요.');
+      return AppRefreshIndicator.placeholder(
+        onRefresh: () => _loadRecords(reset: true),
+        child: const _WentToMessage(message: '다녀온 기록이 없어요.'),
+      );
     }
 
-    return RefreshIndicator(
-      color: AppColors.gray900,
+    return AppRefreshIndicator(
       onRefresh: () => _loadRecords(reset: true),
       child: ListView.builder(
         controller: _scrollController,
@@ -261,9 +285,7 @@ class _WentToRecordsViewState extends State<WentToRecordsView> {
           if (index == _records.length) {
             return Padding(
               padding: EdgeInsets.symmetric(vertical: 16.h),
-              child: const Center(
-                child: CircularProgressIndicator(color: AppColors.gray900),
-              ),
+              child: const VisitRecordSkeleton(),
             );
           }
           return _WentToRecordCard(
@@ -317,6 +339,9 @@ class _WentToRecordCard extends StatelessWidget {
                   child: Column(
                     children: [
                       GestureDetector(
+                        key: ValueKey(
+                          'visit-program-image-${record.program.id}',
+                        ),
                         behavior: HitTestBehavior.opaque,
                         onTap: onTap,
                         child: ClipRRect(
@@ -326,9 +351,22 @@ class _WentToRecordCard extends StatelessWidget {
                           child: SizedBox(
                             width: 40.w,
                             height: 53.h,
-                            child: record.program.images.isEmpty
-                                ? const ColoredBox(color: AppColors.gray200)
-                                : record.program.images.first,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                record.program.images.isEmpty
+                                    ? const ColoredBox(color: AppColors.gray200)
+                                    : record.program.images.first,
+                                if (record.program.isEnded)
+                                  const ProgramEndedOverlay(),
+                                if (record.program.isEnded)
+                                  Positioned(
+                                    left: 4.w,
+                                    top: 4.h,
+                                    child: const ProgramEndedBadge(),
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -349,44 +387,71 @@ class _WentToRecordCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: onTap,
-                        child: Container(
-                          padding: EdgeInsets.all(16.r),
-                          decoration: BoxDecoration(
-                            color: AppColors.gray50,
-                            borderRadius: BorderRadius.circular(
-                              AppBorderRadius.radius_8,
-                            ),
+                      Container(
+                        key: ValueKey('visit-record-body-${record.program.id}'),
+                        padding: EdgeInsets.all(16.r),
+                        decoration: BoxDecoration(
+                          color: AppColors.gray50,
+                          borderRadius: BorderRadius.circular(
+                            AppBorderRadius.radius_8,
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            GestureDetector(
+                              key: ValueKey(
+                                'visit-program-title-${record.program.id}',
+                              ),
+                              behavior: HitTestBehavior.opaque,
+                              onTap: onTap,
+                              child: Text(
                                 record.program.title,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppTypography.headline1.copyWith(
-                                  color: AppColors.gray900,
+                                  color: record.program.isEnded
+                                      ? AppColors.gray800
+                                      : AppColors.gray900,
                                 ),
                               ),
-                              SizedBox(height: 20.h),
-                              _ReactionLabel(reaction: record.reaction),
-                              if (record.comment?.trim().isNotEmpty ==
-                                  true) ...[
-                                SizedBox(height: 8.h),
-                                _ExpandableRecordComment(
-                                  key: ValueKey(
-                                    'visit-comment-${record.program.id}',
-                                  ),
-                                  programId: record.program.id,
-                                  text: record.comment!,
-                                  availableWidth: commentWidth,
+                            ),
+                            SizedBox(height: 20.h),
+                            GestureDetector(
+                              key: ValueKey(
+                                'edit-visit-reaction-${record.program.id}',
+                              ),
+                              behavior: HitTestBehavior.opaque,
+                              onTap: onEdit,
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: _ReactionLabel(
+                                  reaction: record.reaction,
                                 ),
-                              ],
+                              ),
+                            ),
+                            if (record.comment?.trim().isNotEmpty == true) ...[
+                              SizedBox(height: 8.h),
+                              GestureDetector(
+                                key: ValueKey(
+                                  'edit-visit-comment-${record.program.id}',
+                                ),
+                                behavior: HitTestBehavior.opaque,
+                                onTap: onEdit,
+                                child: SizedBox(
+                                  width: double.infinity,
+                                  child: _ExpandableRecordComment(
+                                    key: ValueKey(
+                                      'visit-comment-${record.program.id}',
+                                    ),
+                                    programId: record.program.id,
+                                    text: record.comment!,
+                                    availableWidth: commentWidth,
+                                  ),
+                                ),
+                              ),
                             ],
-                          ),
+                          ],
                         ),
                       ),
                       SizedBox(height: 8.h),

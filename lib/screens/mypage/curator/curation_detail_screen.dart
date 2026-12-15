@@ -64,7 +64,7 @@ class _CurationDetailScreenState extends State<CurationDetailScreen> {
   }
 
   Future<void> _refreshDetail() async {
-    if (_curation.id.isEmpty) return;
+    if (_curation.id.isEmpty || _isRefreshingDetail) return;
     setState(() {
       _isRefreshingDetail = true;
       _detailError = null;
@@ -169,12 +169,6 @@ class _CurationDetailScreenState extends State<CurationDetailScreen> {
               child: ListView(
                 padding: EdgeInsets.only(bottom: 28.h),
                 children: [
-                  if (_isRefreshingDetail)
-                    const LinearProgressIndicator(
-                      minHeight: 2,
-                      color: AppColors.primary500,
-                      backgroundColor: AppColors.white,
-                    ),
                   if (_detailError != null)
                     _DetailLoadError(
                       message: _detailError!,

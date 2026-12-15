@@ -2,6 +2,8 @@ import 'package:muntum/api/api_client.dart';
 import 'package:muntum/api/api_endpoints.dart';
 import 'package:muntum/api/api_response.dart';
 import 'package:muntum/models/program_model.dart';
+import 'package:muntum/models/taste_program_card.dart';
+import 'package:muntum/models/vibe_mate_recommendations.dart';
 import 'package:muntum/stores/auth_state.dart';
 
 enum ProgramSort { latest, startDate, endDate, view }
@@ -195,6 +197,26 @@ class ProgramService {
     return enrichMissingPeriodDetails(pageResponse);
   }
 
+  /// Fetches authenticated recommendations without changing the server's order.
+  ///
+  /// Uses only the list endpoint; detail reads can increment program view counts.
+  Future<VibeMateRecommendations> fetchVibeMateRecommendations({
+    int page = 0,
+    int size = 8,
+  }) async {
+    final response = await _client.get(
+      ApiEndpoints.programsVibeMateRecommend,
+      queryParameters: {'page': page, 'size': size},
+      authorized: true,
+    );
+    return ApiResponse.fromJson(
+      response,
+      (data) => VibeMateRecommendations.fromJson(
+        Map<String, dynamic>.from(data as Map),
+      ),
+    ).data;
+  }
+
   Future<PageResponse<ProgramModel>> fetchHotKeywordPrograms({
     ProgramType? programType,
     Filter? chip,
@@ -219,6 +241,47 @@ class ProgramService {
       (data) => PageResponse.fromJson(data, ProgramModel.fromJson),
     ).data;
     return enrichMissingPeriodDetails(pageResponse);
+  }
+
+  /// Returns public cards ranked by how often users selected their taste keywords.
+  ///
+  /// The server owns ranking and tie-breaking. This endpoint takes no token,
+  /// keyword filter, or sort parameter; it does not expose the winning keyword.
+  Future<PageResponse<ProgramModel>> fetchMostSelectedTastePrograms({
+    int page = 0,
+    int size = 20,
+  }) async {
+    final response = await _client.get(
+      ApiEndpoints.programsMostSelectedTastes,
+      queryParameters: {'page': page, 'size': size},
+    );
+    return ApiResponse.fromJson(
+      response,
+      (data) => PageResponse.fromJson(data, ProgramModel.fromJson),
+    ).data;
+  }
+
+  /// Returns keyword-ranked random cards; selection and deduplication are server-owned.
+  Future<List<TasteProgramCard>> fetchRandomTasteProgramCards({
+    int size = 15,
+  }) async {
+    final response = await _client.get(
+      ApiEndpoints.programsMostSelectedTastesRandom,
+      queryParameters: {'size': size},
+      authorized: false,
+    );
+    return ApiResponse.fromJson(response, (data) {
+      if (data is! List) {
+        throw const FormatException('Expected a taste program card array.');
+      }
+      return data
+          .map(
+            (item) => TasteProgramCard.fromJson(
+              Map<String, dynamic>.from(item as Map),
+            ),
+          )
+          .toList();
+    }).data;
   }
 
   Future<PageResponse<ProgramModel>> fetchMapPrograms({

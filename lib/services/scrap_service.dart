@@ -10,6 +10,28 @@ class ScrapService {
 
   final ApiClient _client;
 
+  /// Reads matching bookmark IDs without fetching program details or changing stores.
+  Future<Set<String>> fetchScrappedIdsFor(Set<String> programIds) async {
+    if (programIds.isEmpty) return {};
+    final found = <String>{};
+    var page = 0;
+    while (true) {
+      final response = await _client.get(
+        ApiEndpoints.myScraps,
+        authorized: true,
+        queryParameters: {'page': page, 'size': 100},
+      );
+      final result = PageResponse<String>.fromJson(
+        response['data'],
+        (item) => item['id'] as String,
+      );
+      found.addAll(result.content.where(programIds.contains));
+      if (!result.hasMore || found.length == programIds.length) break;
+      page++;
+    }
+    return found;
+  }
+
   Future<void> scrapProgram(String programId) async {
     await _client.post(ApiEndpoints.scrap(programId), authorized: true);
   }

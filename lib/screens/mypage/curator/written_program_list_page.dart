@@ -1,3 +1,5 @@
+import 'package:muntum/components/app_refresh_indicator.dart';
+import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/components/author_profile.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:muntum/components/profile_avatar.dart';
@@ -44,6 +46,7 @@ class _WrittenProgramListState extends State<WrittenProgramList> {
   _CurationTab _selectedTab = _CurationTab.posts;
   _StatusFilter _statusFilter = _StatusFilter.pending;
   bool _isLoading = true;
+  bool _hasLoaded = false;
   String? _errorMessage;
 
   List<CurationModel> get _visibleCurations =>
@@ -86,6 +89,7 @@ class _WrittenProgramListState extends State<WrittenProgramList> {
         _profile = results[0] as CuratorProfileModel;
         _curations = results[1] as List<CurationModel>;
         _isLoading = false;
+        _hasLoaded = true;
       });
     } on ApiException catch (error) {
       _finishWithError(error.message);
@@ -99,6 +103,7 @@ class _WrittenProgramListState extends State<WrittenProgramList> {
     setState(() {
       _errorMessage = message;
       _isLoading = false;
+      _hasLoaded = true;
     });
   }
 
@@ -176,8 +181,7 @@ class _WrittenProgramListState extends State<WrittenProgramList> {
     return Scaffold(
       backgroundColor: AppColors.white,
       body: SafeArea(
-        child: RefreshIndicator(
-          color: AppColors.gray900,
+        child: AppRefreshIndicator(
           onRefresh: _load,
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -241,15 +245,24 @@ class _WrittenProgramListState extends State<WrittenProgramList> {
   }
 
   Widget _buildSliverBody() {
-    if (_isLoading) {
-      return const SliverFillRemaining(
-        hasScrollBody: false,
-        child: Center(
-          child: CircularProgressIndicator(color: AppColors.gray900),
+    if (_isLoading && !_hasLoaded) {
+      return SliverPadding(
+        padding: EdgeInsets.zero,
+        sliver: SliverToBoxAdapter(
+          child: ListLayoutSkeleton(
+            type: _selectedTab == _CurationTab.status
+                ? SkeletonListType.curationStatus
+                : SkeletonListType.curationPost,
+            showAction: _statusFilter == _StatusFilter.changesRequested,
+            padding: _selectedTab == _CurationTab.status
+                ? EdgeInsets.symmetric(horizontal: 20.w)
+                : EdgeInsets.zero,
+            count: 2,
+          ),
         ),
       );
     }
-    if (_errorMessage != null) {
+    if (_errorMessage != null && _curations.isEmpty) {
       return SliverFillRemaining(
         hasScrollBody: false,
         child: _LoadError(message: _errorMessage!, onRetry: _load),

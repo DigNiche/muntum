@@ -1,6 +1,8 @@
+import 'package:muntum/components/app_refresh_indicator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/api/api_exception.dart';
 import 'package:muntum/components/appbar.dart';
 import 'package:muntum/constants/colors.dart';
@@ -21,7 +23,9 @@ enum _ReportTab {
 }
 
 class ProgramReportManageScreen extends StatefulWidget {
-  const ProgramReportManageScreen({super.key});
+  const ProgramReportManageScreen({super.key, this.service});
+
+  final SuggestionService? service;
 
   @override
   State<ProgramReportManageScreen> createState() =>
@@ -31,7 +35,7 @@ class ProgramReportManageScreen extends StatefulWidget {
 class _ProgramReportManageScreenState extends State<ProgramReportManageScreen> {
   static const _pageSize = 20;
 
-  final _service = SuggestionService();
+  late final _service = widget.service ?? SuggestionService();
   final _scrollController = ScrollController();
   final List<ReportModel> _reports = [];
 
@@ -40,6 +44,7 @@ class _ProgramReportManageScreenState extends State<ProgramReportManageScreen> {
   int _requestId = 0;
   bool _hasNext = true;
   bool _isLoading = false;
+  bool _hasLoaded = false;
   bool _isLoadingMore = false;
   String? _errorMessage;
 
@@ -70,15 +75,18 @@ class _ProgramReportManageScreenState extends State<ProgramReportManageScreen> {
     _loadReports(reset: true);
   }
 
-  Future<void> _loadReports({bool reset = false}) async {
+  Future<void> _loadReports({bool reset = false, bool preserve = false}) async {
     if (reset) {
       _requestId += 1;
       setState(() {
-        _reports.clear();
+        if (!preserve) {
+          _reports.clear();
+          _hasLoaded = false;
+        }
         _isLoading = true;
         _errorMessage = null;
-        _nextPage = 0;
-        _hasNext = true;
+        if (!preserve) _nextPage = 0;
+        if (!preserve) _hasNext = true;
       });
     } else {
       if (_isLoading || _isLoadingMore || !_hasNext) return;
@@ -118,6 +126,7 @@ class _ProgramReportManageScreenState extends State<ProgramReportManageScreen> {
       if (mounted && requestId == _requestId) {
         setState(() {
           _isLoading = false;
+          _hasLoaded = true;
           _isLoadingMore = false;
         });
       }
@@ -175,33 +184,40 @@ class _ProgramReportManageScreenState extends State<ProgramReportManageScreen> {
   }
 
   Widget _buildContent() {
-    if (_isLoading && _reports.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.gray900),
+    if (_isLoading && !_hasLoaded) {
+      return ListLayoutSkeleton(
+        type: SkeletonListType.managerReport,
+        padding: EdgeInsets.fromLTRB(20.w, 24.h, 20.w, 40.h),
+        spacing: 0,
       );
     }
 
     if (_errorMessage != null && _reports.isEmpty) {
-      return _ReportMessageState(
-        message: _errorMessage!,
-        buttonText: '다시 시도',
-        onTap: () => _loadReports(reset: true),
+      return AppRefreshIndicator.placeholder(
+        onRefresh: () => _loadReports(reset: true, preserve: true),
+        child: _ReportMessageState(
+          message: _errorMessage!,
+          buttonText: '다시 시도',
+          onTap: () => _loadReports(reset: true),
+        ),
       );
     }
 
     if (_reports.isEmpty) {
-      return _ReportMessageState(
-        message: switch (_selectedTab) {
-          _ReportTab.pending => '미등록 제보가 없어요.',
-          _ReportTab.approved => '등록 완료된 제보가 없어요.',
-          _ReportTab.deleted => '삭제된 제보가 없어요.',
-        },
+      return AppRefreshIndicator.placeholder(
+        onRefresh: () => _loadReports(reset: true, preserve: true),
+        child: _ReportMessageState(
+          message: switch (_selectedTab) {
+            _ReportTab.pending => '미등록 제보가 없어요.',
+            _ReportTab.approved => '등록 완료된 제보가 없어요.',
+            _ReportTab.deleted => '삭제된 제보가 없어요.',
+          },
+        ),
       );
     }
 
-    return RefreshIndicator(
-      color: AppColors.gray900,
-      onRefresh: () => _loadReports(reset: true),
+    return AppRefreshIndicator(
+      onRefresh: () => _loadReports(reset: true, preserve: true),
       child: ListView.builder(
         controller: _scrollController,
         padding: EdgeInsets.fromLTRB(20.w, 24.h, 20.w, 40.h),
@@ -211,10 +227,8 @@ class _ProgramReportManageScreenState extends State<ProgramReportManageScreen> {
             return _isLoadingMore
                 ? Padding(
                     padding: EdgeInsets.symmetric(vertical: 20.h),
-                    child: const Center(
-                      child: CircularProgressIndicator(
-                        color: AppColors.gray900,
-                      ),
+                    child: const ListItemLayoutSkeleton(
+                      type: SkeletonListType.managerReport,
                     ),
                   )
                 : const SizedBox.shrink();

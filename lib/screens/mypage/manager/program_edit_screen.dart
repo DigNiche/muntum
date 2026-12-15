@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/components/appbar.dart';
 import 'package:muntum/components/button_solid.dart';
 import 'package:muntum/components/editable_photo_frame.dart';
@@ -1732,10 +1733,10 @@ class _KeywordPickerSheetState extends State<_KeywordPickerSheet> {
                     future: _keywords,
                     builder: (context, snapshot) {
                       if (snapshot.connectionState != ConnectionState.done) {
-                        return const Center(
-                          child: CircularProgressIndicator(
-                            color: AppColors.gray900,
-                          ),
+                        return ListLayoutSkeleton(
+                          type: SkeletonListType.keywordRow,
+                          padding: EdgeInsets.zero,
+                          spacing: 4.h,
                         );
                       }
                       if (snapshot.hasError) {
