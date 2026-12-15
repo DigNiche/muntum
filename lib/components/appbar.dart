@@ -14,6 +14,8 @@ class AppBarWidget extends StatelessWidget {
   final AppBarCenterType centerType;
   final String center;
   final VoidCallback? onLeadingTap;
+  final VoidCallback? onTrailingTap;
+  final String? trailingTooltip;
   final TextEditingController? searchController;
   final ValueChanged<String>? onSearchSubmitted;
   final VoidCallback? onClear;
@@ -31,6 +33,8 @@ class AppBarWidget extends StatelessWidget {
     this.leadingIcon,
     this.center = '',
     this.onLeadingTap,
+    this.onTrailingTap,
+    this.trailingTooltip,
     this.searchController,
     this.onSearchSubmitted,
     this.onClear,
@@ -83,6 +87,24 @@ class AppBarWidget extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 onTap: onLeadingTap,
                 child: SizedBox(width: 64.w, height: height),
+              ),
+            ),
+          if (!isSearchBar && trailing != null && onTrailingTap != null)
+            Positioned(
+              right: -20.w,
+              top: -6.h,
+              child: Tooltip(
+                message: trailingTooltip ?? '',
+                child: Semantics(
+                  button: true,
+                  label: trailingTooltip,
+                  child: GestureDetector(
+                    key: const ValueKey('app-bar-trailing-hit-target'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onTrailingTap,
+                    child: SizedBox(width: 64.w, height: height),
+                  ),
+                ),
               ),
             ),
         ],

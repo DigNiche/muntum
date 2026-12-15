@@ -26,11 +26,13 @@ class ReportContainer extends StatelessWidget {
           children: [
             SvgPicture.asset('assets/reportIcon.svg'),
             SizedBox(width: 8.w),
-            Text(
-              '아무도 모르는\n나만의 장소가 있다면?',
-              style: AppTypography.button2.copyWith(color: AppColors.gray900),
+            Expanded(
+              child: Text(
+                '아무도 모르는\n나만의 장소가 있다면?',
+                style: AppTypography.button2.copyWith(color: AppColors.gray900),
+              ),
             ),
-            const Spacer(),
+            SizedBox(width: 8.w),
             ButtonSolid(
               padding: EdgeInsets.symmetric(vertical: 7.h, horizontal: 12.w),
               text: '제보하기',

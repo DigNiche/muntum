@@ -94,9 +94,9 @@ class FeedProgramData {
   );
 }
 
-/// A public curation feed response; cards remain read-only.
+/// A public curation feed response with its linked API identities.
 class CuratorFeedPostData {
-  /// Creates a note without introducing profile, like, or program actions.
+  /// Creates a note from the public feed response.
   const CuratorFeedPostData({
     required this.id,
     required this.author,
@@ -105,6 +105,7 @@ class CuratorFeedPostData {
     required this.body,
     required this.program,
     required this.likeCount,
+    required this.source,
     this.isLiked = false,
     this.curatorId,
     this.authorRole,
@@ -127,8 +128,11 @@ class CuratorFeedPostData {
   /// The note's text, truncated by the card rather than by the data source.
   final String body;
 
-  /// The linked-program appearance; it is not interactive in this preview.
+  /// The linked program used by the feed card and detail navigation.
   final FeedProgramData program;
+
+  /// Preserves author, publication date, image IDs and likes for detail loading.
+  final PublicCurationModel source;
 
   /// The server's current number of likes.
   final int likeCount;
@@ -152,6 +156,7 @@ class CuratorFeedPostData {
     });
     return CuratorFeedPostData(
       id: note.id,
+      source: note,
       author: note.curatorName,
       curatorId: note.curatorId,
       authorRole: note.curatorRole,

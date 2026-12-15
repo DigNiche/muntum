@@ -439,14 +439,16 @@ class PublicCurationDetailScreen extends StatefulWidget {
     required this.summary,
     this.service,
     this.showLikeBar = false,
+    this.onProgramTap,
   });
 
   final String programId;
   final String programTitle;
   final PublicCurationModel summary;
   final CurationService? service;
+  final VoidCallback? onProgramTap;
 
-  /// Enabled only by the program-detail note entry, not by the author's list.
+  /// Enabled by public program/feed entries, not by the author's list.
   final bool showLikeBar;
 
   @override
@@ -457,8 +459,10 @@ class PublicCurationDetailScreen extends StatefulWidget {
 class _PublicCurationDetailScreenState
     extends State<PublicCurationDetailScreen> {
   late final CurationService _service = widget.service ?? CurationService();
-  late final Future<PublicCurationModel> _detail = _service
-      .fetchProgramCurationDetail(widget.programId, widget.summary.id);
+  late Future<PublicCurationModel> _detail = _loadDetail();
+
+  Future<PublicCurationModel> _loadDetail() =>
+      _service.fetchProgramCurationDetail(widget.programId, widget.summary.id);
 
   Future<void> _showAuthorActions() async {
     final action = await showCurationActionSheet(context);
@@ -527,6 +531,24 @@ class _PublicCurationDetailScreenState
                 center: widget.programTitle,
                 leadingIcon: 'arrow_left.svg',
                 onLeadingTap: () => Navigator.pop(context),
+                onTrailingTap: widget.onProgramTap,
+                trailingTooltip: '프로그램 상세로 이동',
+                trailing: widget.onProgramTap == null
+                    ? null
+                    : SizedBox(
+                        width: 24.w,
+                        height: 24.w,
+                        child: SvgPicture.asset(
+                          'assets/icons/arrow_outward.svg',
+                          key: const ValueKey('curation-open-program'),
+                          width: 24.w,
+                          height: 24.w,
+                          colorFilter: const ColorFilter.mode(
+                            AppColors.gray900,
+                            BlendMode.srcIn,
+                          ),
+                        ),
+                      ),
               ),
             ),
             Expanded(child: _buildContent()),
@@ -544,6 +566,31 @@ class _PublicCurationDetailScreenState
           error.statusCode == 404 &&
           error.code == 'CU001') {
         return const Center(child: Text('삭제되었거나 조회할 수 없는 큐레이션입니다.'));
+      }
+      if (snapshot.hasError) {
+        return Center(
+          child: Padding(
+            padding: EdgeInsets.all(20.r),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  error is ApiException ? error.message : '큐레이션 내용을 불러오지 못했어요.',
+                  textAlign: TextAlign.center,
+                ),
+                TextButton(
+                  onPressed: () {
+                    final detail = _loadDetail();
+                    setState(() {
+                      _detail = detail;
+                    });
+                  },
+                  child: const Text('다시 시도'),
+                ),
+              ],
+            ),
+          ),
+        );
       }
       final detail = snapshot.data == null
           ? widget.summary
@@ -618,9 +665,7 @@ class _PublicCurationDetailScreenState
             Padding(
               padding: EdgeInsets.fromLTRB(20.w, 24.h, 20.w, 50.h),
               child: Text(
-                snapshot.hasError && detail.content.isEmpty
-                    ? '큐레이션 내용을 불러오지 못했어요.'
-                    : detail.content,
+                detail.content,
                 key: const ValueKey('curation-detail-content'),
                 style: AppTypography.body1.copyWith(color: AppColors.gray900),
               ),

@@ -46,6 +46,12 @@ void main() {
       ]);
       expect(note.likeCount, 17);
       expect(note.isLiked, isTrue);
+      expect(note.source.programId, 'program-1');
+      expect(note.source.images.map((image) => image.id), ['1', '2']);
+      expect(
+        note.source.createdAt,
+        DateTime.parse(json['createdAt'] as String),
+      );
     },
   );
   for (final loggedIn in [false, true]) {

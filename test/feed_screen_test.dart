@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -158,7 +159,7 @@ void main() {
   });
 
   testWidgets(
-    'API photos and program thumbnails are wired without card actions',
+    'API photos and program thumbnails retain their layout with distinct actions',
     (tester) async {
       final notes = CurationFeedFixtureApi(count: 1);
       notes.items.first['images'] = [
@@ -188,18 +189,163 @@ void main() {
             .map((image) => image.url),
         contains('https://cdn.example.com/program.jpg'),
       );
-      expect(
-        find.descendant(
-          of: card,
-          matching: find.byWidgetPredicate(
-            (widget) => widget is GestureDetector && widget.onTap != null,
-          ),
-        ),
-        findsNothing,
-      );
+      expect(tester.widget<CuratorFeedCard>(card).onNoteTap, isNotNull);
+      expect(tester.widget<CuratorFeedCard>(card).onProgramTap, isNotNull);
       expect(tester.takeException(), isNull);
     },
   );
+
+  for (final width in [320.0, 390.0, 430.0]) {
+    for (final imageCount in [1, 4, 5]) {
+      testWidgets(
+        'photos retain horizontal browsing but vertical input stays vertical with $imageCount images at width $width',
+        (tester) async {
+          final notes = CurationFeedFixtureApi();
+          notes.items.first['images'] = List.generate(
+            imageCount,
+            (index) => {
+              'id': 'image-$index',
+              'imageUrl': 'https://cdn.example.com/photo-$index.jpg',
+              'displayOrder': index,
+            },
+          );
+          await show(
+            tester,
+            notes: notes,
+            picks: EditorPickFixtureApi(count: 0),
+            size: Size(width, 844),
+          );
+          final card = find.byKey(const ValueKey('feed-note-note-1'));
+          final photo = find.byKey(const ValueKey('note-1-photo-0'));
+          final initialLeft = tester.getTopLeft(photo).dx;
+          final post = tester.widget<CuratorFeedCard>(card).post;
+          expect(post.imageUrls, hasLength(imageCount));
+          expect(tester.getSize(photo), Size(80.w, 107.h));
+          final feed = find.byKey(const PageStorageKey('feed-content'));
+          final feedState = tester.state<ScrollableState>(
+            find.descendant(of: feed, matching: find.byType(Scrollable)).first,
+          );
+          final initialOffset = feedState.position.pixels;
+          await tester.drag(photo, const Offset(-25, -140));
+          await tester.pumpAndSettle();
+          expect(feedState.position.pixels, greaterThan(initialOffset));
+          expect(tester.getTopLeft(photo).dx, closeTo(initialLeft, .1));
+          feedState.position.jumpTo(0);
+          await tester.pumpAndSettle();
+
+          // A trackpad/wheel often reports a little horizontal noise while
+          // scrolling vertically. The nested gallery must not consume it.
+          await tester.sendEventToBinding(
+            PointerScrollEvent(
+              position: tester.getCenter(photo),
+              scrollDelta: const Offset(6, 100),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            tester.getTopLeft(photo).dx,
+            closeTo(initialLeft, .1),
+            reason: 'vertical wheel input must not move photos horizontally',
+          );
+          expect(feedState.position.pixels, greaterThan(0));
+          feedState.position.jumpTo(0);
+          await tester.pumpAndSettle();
+
+          final trackpad = await tester.createGesture(
+            kind: PointerDeviceKind.trackpad,
+          );
+          final location = tester.getCenter(photo);
+          await trackpad.panZoomStart(location);
+          await trackpad.panZoomUpdate(location, pan: const Offset(-25, -100));
+          await tester.pump();
+          await trackpad.panZoomUpdate(location, pan: const Offset(-35, -180));
+          await tester.pump();
+          // Later sideways drift must not switch an active vertical gesture.
+          await trackpad.panZoomUpdate(location, pan: const Offset(-160, -185));
+          await tester.pump();
+          expect(
+            tester.getTopLeft(photo).dx,
+            closeTo(initialLeft, .1),
+            reason: 'vertical trackpad pan must not move photos horizontally',
+          );
+          expect(feedState.position.pixels, greaterThan(0));
+          await trackpad.panZoomEnd();
+          await tester.pumpAndSettle();
+          feedState.position.jumpTo(0);
+          await tester.pumpAndSettle();
+
+          if (imageCount > 4) {
+            await tester.drag(photo, const Offset(-150, 0));
+            await tester.pumpAndSettle();
+            expect(tester.getTopLeft(photo).dx, lessThan(initialLeft));
+            final lastPhoto = find.byKey(const ValueKey('note-1-photo-4'));
+            expect(lastPhoto, findsOneWidget);
+            expect(
+              tester.getRect(lastPhoto).right,
+              lessThanOrEqualTo(width - 20.w + .1),
+            );
+            expect(feedState.position.pixels, closeTo(0, .1));
+            final galleryState = tester.state<ScrollableState>(
+              find.descendant(of: card, matching: find.byType(Scrollable)),
+            );
+            galleryState.position.jumpTo(0);
+            await tester.pumpAndSettle();
+            await tester.sendEventToBinding(
+              PointerScrollEvent(
+                position: tester.getCenter(photo),
+                scrollDelta: const Offset(70, 6),
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect(galleryState.position.pixels, greaterThan(0));
+            expect(feedState.position.pixels, closeTo(0, .1));
+
+            galleryState.position.jumpTo(0);
+            await tester.pumpAndSettle();
+            final horizontalTrackpad = await tester.createGesture(
+              kind: PointerDeviceKind.trackpad,
+            );
+            final photoCenter = tester.getCenter(photo);
+            await horizontalTrackpad.panZoomStart(photoCenter);
+            await horizontalTrackpad.panZoomUpdate(
+              photoCenter,
+              pan: const Offset(-100, -25),
+            );
+            await tester.pump();
+            await horizontalTrackpad.panZoomUpdate(
+              photoCenter,
+              pan: const Offset(-160, -35),
+            );
+            await tester.pump();
+            expect(galleryState.position.pixels, greaterThan(0));
+            expect(feedState.position.pixels, closeTo(0, .1));
+            await horizontalTrackpad.panZoomEnd();
+            await tester.pumpAndSettle();
+
+            galleryState.position.jumpTo(0);
+            await tester.pumpAndSettle();
+            await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+            await tester.sendEventToBinding(
+              PointerScrollEvent(
+                kind: PointerDeviceKind.mouse,
+                position: tester.getCenter(photo),
+                scrollDelta: const Offset(0, 70),
+              ),
+            );
+            await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+            await tester.pumpAndSettle();
+            expect(galleryState.position.pixels, greaterThan(0));
+            expect(feedState.position.pixels, closeTo(0, .1));
+          }
+          expect(tester.takeException(), isNull);
+        },
+        variant: TargetPlatformVariant({
+          TargetPlatform.iOS,
+          TargetPlatform.android,
+        }),
+      );
+    }
+  }
 
   testWidgets(
     'refresh retains notes and editor covers until replacement arrives',

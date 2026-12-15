@@ -6,13 +6,14 @@ import 'package:muntum/constants/typography.dart';
 import 'package:muntum/models/feed_content.dart';
 import 'package:muntum/components/retrying_network_image.dart';
 
-/// The read-only program appearance shared by notes and editor-pick details.
+/// The program appearance shared by notes and editor-pick details.
 class FeedProgramTile extends StatelessWidget {
-  /// Creates a program row with no navigation or bookmark action.
+  /// Creates a program row with optional navigation and no bookmark action.
   const FeedProgramTile({
     super.key,
     required this.program,
     this.compact = false,
+    this.onTap,
   });
 
   /// The summary to display without requesting program details.
@@ -20,6 +21,7 @@ class FeedProgramTile extends StatelessWidget {
 
   /// Whether to use the bordered note layout with a small poster slot.
   final bool compact;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -91,14 +93,20 @@ class FeedProgramTile extends StatelessWidget {
         ),
       ],
     );
-    if (!compact) return content;
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 12.h),
-      decoration: BoxDecoration(
-        border: Border.all(color: AppColors.lineStrong),
-        borderRadius: BorderRadius.circular(10.r),
-      ),
-      child: content,
+    final tile = !compact
+        ? content
+        : Container(
+            padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 12.h),
+            decoration: BoxDecoration(
+              border: Border.all(color: AppColors.lineStrong),
+              borderRadius: BorderRadius.circular(10.r),
+            ),
+            child: content,
+          );
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: tile,
     );
   }
 }

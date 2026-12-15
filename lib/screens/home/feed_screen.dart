@@ -16,6 +16,8 @@ import 'package:muntum/screens/home/components/feed/editor_pick_load_state.dart'
 import 'package:muntum/screens/home/editor_pick_detail_screen.dart';
 import 'package:muntum/screens/home/editor_pick_list_screen.dart';
 import 'package:muntum/screens/home/search_screen.dart';
+import 'package:muntum/screens/program_detail/components/program_curations_section.dart';
+import 'package:muntum/screens/program_detail/program_detail_screen.dart';
 import 'package:muntum/services/analytics_service.dart';
 import 'package:muntum/services/editor_pick_service.dart';
 import 'package:muntum/services/curation_service.dart';
@@ -45,6 +47,7 @@ class _FeedScreenState extends State<FeedScreen> {
   late final EditorPickService _service;
   late final EditorPickListController _picks;
   late final CurationFeedController _notes;
+  late final CurationService _curationService;
   late Object _viewer;
   Object get _currentViewer => (
     AuthState.instance.isLoggedIn,
@@ -56,9 +59,8 @@ class _FeedScreenState extends State<FeedScreen> {
     super.initState();
     _service = widget.service ?? EditorPickService();
     _picks = EditorPickListController(service: _service, pageSize: 5);
-    _notes = CurationFeedController(
-      service: widget.curationService ?? CurationService(),
-    );
+    _curationService = widget.curationService ?? CurationService();
+    _notes = CurationFeedController(service: _curationService);
     _viewer = _currentViewer;
     AuthState.instance.addListener(_authChanged);
     EditorPickStore.instance.addListener(_changed);
@@ -102,6 +104,43 @@ class _FeedScreenState extends State<FeedScreen> {
           builder: (_) => EditorPickDetailScreen(pick: pick, service: _service),
         ),
       );
+
+  void _openProgram(FeedProgramData linkedProgram) {
+    final program = linkedProgram.source;
+    if (program == null || program.id.isEmpty) return;
+    Navigator.of(context, rootNavigator: true).push<void>(
+      MaterialPageRoute(
+        builder: (_) =>
+            ProgramDetailScreen(program: program, entrySource: 'feed_curation'),
+      ),
+    );
+  }
+
+  Future<void> _openNote(CuratorFeedPostData post) async {
+    final program = post.program.source;
+    if (post.id.isEmpty || program == null || program.id.isEmpty) return;
+    await Navigator.of(context, rootNavigator: true).push<String>(
+      MaterialPageRoute(
+        builder: (_) => PublicCurationDetailScreen(
+          programId: program.id,
+          programTitle: program.title,
+          summary: post.source,
+          service: _curationService,
+          showLikeBar: true,
+          onProgramTap: () => _openProgram(post.program),
+        ),
+      ),
+    );
+    if (!mounted || !widget.isActive) return;
+    try {
+      // Returning can follow a like, edit or deletion; retain visible rows while
+      // re-reading the feed, including all pages already loaded by this viewer.
+      await _notes.load(refresh: true);
+    } catch (_) {
+      // The controller publishes the error without discarding visible notes.
+    }
+  }
+
   @override
   void dispose() {
     EditorPickStore.instance.removeListener(_changed);
@@ -208,6 +247,9 @@ class _FeedScreenState extends State<FeedScreen> {
                                 CuratorFeedCard(
                                   key: ValueKey('feed-note-${post.id}'),
                                   post: post,
+                                  onNoteTap: () => _openNote(post),
+                                  onProgramTap: () =>
+                                      _openProgram(post.program),
                                 ),
                                 const Divider(
                                   height: 1,
