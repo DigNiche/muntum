@@ -13,6 +13,7 @@ import 'package:muntum/constants/typography.dart';
 import 'package:muntum/controllers/editor_pick_list_controller.dart';
 import 'package:muntum/models/feed_content.dart';
 import 'package:muntum/screens/home/components/feed/editor_pick_load_state.dart';
+import 'package:muntum/screens/home/editor_pick_detail_screen.dart';
 import 'package:muntum/screens/mypage/curator/curation_action_sheet.dart';
 import 'package:muntum/screens/mypage/manager/components/editor_pick_manage_card.dart';
 import 'package:muntum/screens/mypage/manager/components/editor_pick_manage_toolbar.dart';
@@ -81,6 +82,15 @@ class _EditorPickManageScreenState extends State<EditorPickManageScreen> {
     );
   }
 
+  Future<void> _openDetail(EditorPickData pick) async {
+    if (!_authorized || _deleting) return;
+    await Navigator.of(context, rootNavigator: true).push<void>(
+      MaterialPageRoute(
+        builder: (_) => EditorPickDetailScreen(pick: pick, service: _service),
+      ),
+    );
+  }
+
   Future<void> _openEditor([String? id]) async {
     if (!_authorized || _deleting) return;
     final owner = _currentOwner;
@@ -114,7 +124,7 @@ class _EditorPickManageScreenState extends State<EditorPickManageScreen> {
       final confirmed = await showConfirmationPopupWidget(
         context: context,
         title: '에디터픽을 삭제할까요?',
-        description: pick.title,
+        description: '삭제된 데이터는 복구할 수 없어요.',
         confirmText: '삭제',
         confirmColor: AppColors.error,
       );
@@ -220,7 +230,7 @@ class _EditorPickManageScreenState extends State<EditorPickManageScreen> {
                     thumbnail: item.imageUrl?.isNotEmpty == true
                         ? RetryingNetworkImage(url: item.imageUrl)
                         : null,
-                    onTap: () => _openEditor(item.id),
+                    onTap: () => _openDetail(item),
                     onMoreTap: () => _actions(item),
                   );
                 },

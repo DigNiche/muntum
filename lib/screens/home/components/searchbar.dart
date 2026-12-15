@@ -98,7 +98,10 @@ class _SearchBarWidgetState extends State<SearchBarWidget> {
                   height: 24.h,
                   child: SvgPicture.asset(
                     'assets/icons/search.svg',
-                    color: AppColors.gray900,
+                    colorFilter: const ColorFilter.mode(
+                      AppColors.gray900,
+                      BlendMode.srcIn,
+                    ),
                     width: 18.w,
                     height: 18.h,
                   ),
@@ -145,7 +148,10 @@ class _SearchBarWidgetState extends State<SearchBarWidget> {
                                         ),
                                         child: SvgPicture.asset(
                                           'assets/icons/close.svg',
-                                          color: AppColors.white,
+                                          colorFilter: const ColorFilter.mode(
+                                            AppColors.white,
+                                            BlendMode.srcIn,
+                                          ),
                                         ),
                                       ),
                                     ),

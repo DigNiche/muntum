@@ -8,6 +8,31 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+val requiredSigningProperties = listOf("keyAlias", "keyPassword", "storeFile", "storePassword")
+val missingSigningProperties = requiredSigningProperties.filter {
+    keystoreProperties.getProperty(it).isNullOrBlank()
+}
+val releaseKeystoreFile = keystoreProperties.getProperty("storeFile")
+    ?.takeIf { it.isNotBlank() }
+    ?.let { file(it) }
+val hasReleaseSigning = missingSigningProperties.isEmpty() && releaseKeystoreFile?.isFile == true
+
+// Debug/CI builds must not require distribution credentials. Release builds
+// still fail explicitly rather than silently falling back to a debug signature.
+val validateReleaseSigning = tasks.register("validateReleaseSigning") {
+    doLast {
+        check(missingSigningProperties.isEmpty()) {
+            "Release signing is not configured. Set ${missingSigningProperties.joinToString()} in android/key.properties. Never commit signing credentials."
+        }
+        check(releaseKeystoreFile?.isFile == true) {
+            "Release keystore is missing. Check storeFile in android/key.properties."
+        }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(validateReleaseSigning)
+}
+
 plugins {
     id("com.android.application")
     // START: FlutterFire Configuration
@@ -51,26 +76,20 @@ android {
         versionName = flutter.versionName
     }
 
-    buildTypes {
-        release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
-        }
-    }
-    
     signingConfigs {
-    create("release") {
-            keyAlias = keystoreProperties["keyAlias"] as String
-            keyPassword = keystoreProperties["keyPassword"] as String
-            storeFile = keystoreProperties["storeFile"]?.let { file(it) }
-            storePassword = keystoreProperties["storePassword"] as String
+        if (hasReleaseSigning) {
+            create("release") {
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                storeFile = releaseKeystoreFile
+                storePassword = keystoreProperties.getProperty("storePassword")
+            }
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release") else null
         }
     }
 }

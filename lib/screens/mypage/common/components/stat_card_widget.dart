@@ -39,7 +39,10 @@ class StatCard extends StatelessWidget {
                     SvgPicture.asset(
                       'assets/icons/arrow_right-small.svg',
                       width: 16.w,
-                      color: AppColors.gray600,
+                      colorFilter: const ColorFilter.mode(
+                        AppColors.gray600,
+                        BlendMode.srcIn,
+                      ),
                     ),
                   ],
                 ),

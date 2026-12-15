@@ -97,7 +97,10 @@ class _FindPasswordScreenState extends State<FindPasswordScreen> {
                                 child: SvgPicture.asset(
                                   'assets/icons/circle_close.svg',
                                   width: 20.w,
-                                  color: AppColors.gray600,
+                                  colorFilter: const ColorFilter.mode(
+                                    AppColors.gray600,
+                                    BlendMode.srcIn,
+                                  ),
                                 ),
                               )
                             : null,

@@ -1,0 +1,57 @@
+// Inspect resolved Gradle projects and their plugin declarations. Flutter injects
+// KGP into otherwise migrated plugins in legacy mode, so runtime presence alone
+// would incorrectly flag every Android module (including sign_in_with_apple).
+// Usage (from android/): ./gradlew -I ../tool/android_compatibility.gradle checkAndroidCompatibility
+// Add -PstrictKotlinCompatibility=true before upgrading Flutter/removing legacy support.
+gradle.projectsEvaluated {
+    rootProject.tasks.register('checkAndroidCompatibility') {
+        group = 'verification'
+        description = 'Reports legacy Kotlin/JVM targets and blocks unreviewed compatibility regressions.'
+        doLast {
+            def kgpDeclaration = ~/(?m)^\s*(?:apply\s+plugin:\s*['"](?:kotlin-android|org\.jetbrains\.kotlin\.android)['"]|id\s*\(?['"](?:kotlin-android|org\.jetbrains\.kotlin\.android)['"])/
+            def legacyProjects = rootProject.allprojects.findAll {
+                it.pluginManager.hasPlugin('org.jetbrains.kotlin.android') &&
+                    it.buildFile.isFile() && (it.buildFile.getText('UTF-8') =~ kgpDeclaration).find()
+            }.collect { it.name }.sort()
+            def java8Projects = rootProject.allprojects.findAll {
+                def android = it.extensions.findByName('android')
+                android != null && android.compileOptions.sourceCompatibility <= JavaVersion.VERSION_1_8
+            }.collect { it.name }.sort()
+
+            println "ANDROID_COMPATIBILITY legacyKotlin=${legacyProjects.join(',')}"
+            println "ANDROID_COMPATIBILITY java8=${java8Projects.join(',')}"
+
+            // Reviewed upstream blockers, not a claim that these are future-compatible.
+            // Fail when a new dependency introduces a legacy requirement.
+            def reviewedLegacyProjects = [
+                'firebase_analytics', 'firebase_remote_config',
+                'flutter_image_compress_common', 'flutter_naver_map',
+            ]
+            def unexpectedLegacyProjects = legacyProjects - reviewedLegacyProjects
+            if (!unexpectedLegacyProjects.isEmpty()) {
+                throw new GradleException("Unreviewed legacy Kotlin plugins: ${unexpectedLegacyProjects.join(', ')}. Review them before changing the toolchain.")
+            }
+            def unexpectedJava8Projects = java8Projects - ['flutter_naver_map', 'geolocator_android']
+            if (!unexpectedJava8Projects.isEmpty()) {
+                throw new GradleException("Unreviewed Java 8 targets: ${unexpectedJava8Projects.join(', ')}. Review JVM compatibility before accepting this dependency.")
+            }
+
+            // The Naver Map plugin still unconditionally applies KGP. Never enable
+            // built-in Kotlin until all upstream blockers have actually migrated.
+            def builtInKotlin = rootProject.providers.gradleProperty('android.builtInKotlin').orNull
+            def newDsl = rootProject.providers.gradleProperty('android.newDsl').orNull
+            if (!legacyProjects.isEmpty() && (builtInKotlin != 'false' || newDsl != 'false')) {
+                throw new GradleException('Legacy plugins require android.builtInKotlin=false and android.newDsl=false until migration is verified.')
+            }
+            if (rootProject.providers.gradleProperty('strictKotlinCompatibility').orNull == 'true' &&
+                    !legacyProjects.isEmpty()) {
+                throw new GradleException("Future Kotlin migration is not ready: ${legacyProjects.join(', ')} still apply KGP. Do not upgrade Flutter past legacy support yet.")
+            }
+            if (!legacyProjects.isEmpty()) {
+                println 'ANDROID_COMPATIBILITY status=legacy-supported; full migration remains blocked'
+            } else {
+                println 'ANDROID_COMPATIBILITY status=no-legacy-KGP-detected; run both platform builds before migration'
+            }
+        }
+    }
+}

@@ -265,7 +265,10 @@ class _SheetReactionButton extends StatelessWidget {
                     : 'assets/icons/thumb_down_filled.svg',
                 width: 23.r,
                 height: 23.r,
-                color: AppColors.white,
+                colorFilter: const ColorFilter.mode(
+                  AppColors.white,
+                  BlendMode.srcIn,
+                ),
               ),
             ),
             SizedBox(height: 6.h),
