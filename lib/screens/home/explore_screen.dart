@@ -17,6 +17,7 @@ import 'package:muntum/screens/home/components/program_type_tabs.dart';
 import 'package:muntum/screens/home/components/section_header.dart';
 import 'package:muntum/screens/home/components/two_row_horizontal_card_carousel.dart';
 import 'package:muntum/screens/home/components/vertical_card_carousel.dart';
+import 'package:muntum/screens/home/components/vibe_mate_section.dart';
 import 'package:muntum/screens/home/search_screen.dart';
 import 'package:muntum/screens/home/see_more_screen.dart';
 import 'package:muntum/services/analytics_service.dart';
@@ -60,10 +61,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
   bool _isLoadingCollection = false;
   int _collectionRequestId = 0;
   final _tasteKey = GlobalKey<ExploreTasteSectionState>();
+  final _vibeMateKey = GlobalKey<VibeMateSectionState>();
 
   Future<void> _refreshPrograms() async {
     final requestId = ++_collectionRequestId;
     final loggedIn = _loggedIn;
+    final owner = AuthState.instance.userId ?? AuthState.instance.accessToken;
     final filter = _selectedCollectionFilter;
     final programs = _loadPrograms();
     final filtered = filter == null
@@ -77,18 +80,31 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final tasteRefresh = loggedIn
         ? _tasteKey.currentState?.prepareRefresh()
         : null;
-    await Future.wait<Object?>([programs, ?filtered, ?guests, ?tasteRefresh]);
+    final vibeRefresh = loggedIn
+        ? _vibeMateKey.currentState?.prepareRefresh()
+        : null;
+    await Future.wait<Object?>([
+      programs,
+      ?filtered,
+      ?guests,
+      ?tasteRefresh,
+      ?vibeRefresh,
+    ]);
     if (!mounted ||
         requestId != _collectionRequestId ||
-        loggedIn != _loggedIn) {
+        loggedIn != _loggedIn ||
+        owner !=
+            (AuthState.instance.userId ?? AuthState.instance.accessToken)) {
       return;
     }
     final result = await programs;
     final filteredResult = await filtered;
     final guestResult = await guests;
     final applyTasteRefresh = await tasteRefresh;
+    final applyVibeRefresh = await vibeRefresh;
     if (!mounted || requestId != _collectionRequestId) return;
     applyTasteRefresh?.call();
+    applyVibeRefresh?.call();
     setState(() {
       _programsFuture = Future.value(result);
       if (filteredResult != null) {
@@ -377,6 +393,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
               entrySource: 'explore_newly_introduced',
             ),
         ],
+        if (_loggedIn && _programsFuture != null)
+          VibeMateSection(
+            key: _vibeMateKey,
+            service: _programService,
+            isActive: widget.isActive,
+          ),
         SectionHeader1(
           text: '⏰ 이번달에 끝나는',
           buttonName: '전체보기',

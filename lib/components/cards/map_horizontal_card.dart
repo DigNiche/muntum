@@ -14,12 +14,16 @@ class MapHorizontalCard extends StatelessWidget {
   final ProgramModel program;
   final String entrySource;
   final VoidCallback? onTap;
+  final bool enableScrap;
+  final bool? scrappedOverride;
 
   const MapHorizontalCard({
     super.key,
     required this.program,
     this.entrySource = 'unknown',
     this.onTap,
+    this.enableScrap = true,
+    this.scrappedOverride,
   });
 
   @override
@@ -104,16 +108,19 @@ class MapHorizontalCard extends StatelessWidget {
                   padding: EdgeInsets.only(top: 8.h),
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: () => toggleProgramScrap(
-                      context,
-                      program,
-                      entrySource: entrySource,
-                    ),
+                    onTap: !enableScrap
+                        ? null
+                        : () => toggleProgramScrap(
+                            context,
+                            program,
+                            entrySource: entrySource,
+                          ),
                     child: ListenableBuilder(
                       listenable: ProgramScrapStore.instance,
                       builder: (context, _) {
-                        final isBookmarked = ProgramScrapStore.instance
-                            .isScrapped(program);
+                        final isBookmarked =
+                            scrappedOverride ??
+                            ProgramScrapStore.instance.isScrapped(program);
                         return AnimatedScrapIcon(
                           isScrapped: isBookmarked,
                           size: 24,

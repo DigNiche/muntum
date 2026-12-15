@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:muntum/constants/colors.dart';
 import 'package:muntum/constants/typography.dart';
 import 'package:muntum/models/feed_content.dart';
-import 'package:muntum/screens/home/components/feed/feed_image_slot.dart';
+import 'package:muntum/components/retrying_network_image.dart';
 
 /// The read-only program appearance shared by notes and editor-pick details.
 class FeedProgramTile extends StatelessWidget {
@@ -28,10 +28,16 @@ class FeedProgramTile extends StatelessWidget {
           ? CrossAxisAlignment.center
           : CrossAxisAlignment.start,
       children: [
-        FeedImageSlot(
-          width: (compact ? 32 : 80).w,
-          height: (compact ? 43 : 107).h,
-          radius: (compact ? 4 : 8).r,
+        ClipRRect(
+          borderRadius: BorderRadius.circular((compact ? 4 : 8).r),
+          child: SizedBox(
+            width: (compact ? 32 : 80).w,
+            height: (compact ? 43 : 107).h,
+            child: RetryingNetworkImage(
+              url: program.source?.imageUrls.firstOrNull,
+              placeholderColor: AppColors.gray100,
+            ),
+          ),
         ),
         SizedBox(width: (compact ? 16 : 20).w),
         Expanded(
@@ -51,6 +57,8 @@ class FeedProgramTile extends StatelessWidget {
                 SizedBox(height: (compact ? 2 : 4).h),
                 Text(
                   program.venue,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: AppTypography.caption1.copyWith(
                     color: compact ? AppColors.gray500 : AppColors.gray600,
                   ),

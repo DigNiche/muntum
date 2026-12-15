@@ -2,6 +2,7 @@ import 'package:muntum/api/api_client.dart';
 import 'package:muntum/api/api_endpoints.dart';
 import 'package:muntum/api/api_response.dart';
 import 'package:muntum/models/keyword_model.dart';
+import 'package:muntum/models/keyword_type.dart';
 
 class KeywordService {
   KeywordService({ApiClient? client}) : _client = client ?? ApiClient();
@@ -37,27 +38,31 @@ class KeywordService {
     return _parseKeyword(response);
   }
 
-  /// Registers only the name, the sole required field in deployed OpenAPI.
-  Future<KeywordModel> createManagementKeyword(String name) async {
+  /// Registers a keyword using the explicitly selected API type.
+  Future<KeywordModel> createManagementKeyword(
+    String name, {
+    required KeywordType type,
+  }) async {
     final response = await _client.post(
       ApiEndpoints.registerKeyword,
       authorized: true,
-      body: {'name': _validatedName(name)},
+      body: {'name': _validatedName(name), 'type': type.apiValue},
     );
     return _parseKeyword(response);
   }
 
-  /// Changes the name without erasing the detail's existing optional metadata.
+  /// Updates the name and type while preserving existing optional metadata.
   Future<KeywordModel> renameManagementKeyword(
     KeywordModel original,
-    String name,
-  ) async {
+    String name, {
+    required KeywordType type,
+  }) async {
     final response = await _client.put(
       ApiEndpoints.keyword(original.id),
       authorized: true,
       body: {
         'name': _validatedName(name),
-        if (original.type != null) 'type': original.type,
+        'type': type.apiValue,
         if (original.description != null) 'description': original.description,
         if (original.category != null) 'categories': original.category,
       },

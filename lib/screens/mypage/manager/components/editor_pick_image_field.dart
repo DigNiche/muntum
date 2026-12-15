@@ -6,6 +6,7 @@ import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:muntum/components/editable_photo_frame.dart';
 import 'package:muntum/constants/colors.dart';
 import 'package:muntum/constants/typography.dart';
+import 'package:muntum/components/retrying_network_image.dart';
 
 class EditorPickImageField extends StatelessWidget {
   const EditorPickImageField({
@@ -14,9 +15,11 @@ class EditorPickImageField extends StatelessWidget {
     required this.onRemove,
     this.imagePath,
     this.isPicking = false,
+    this.imageUrl,
   });
   final String? imagePath;
   final bool isPicking;
+  final String? imageUrl;
   final VoidCallback onAdd;
   final VoidCallback onRemove;
 
@@ -25,7 +28,7 @@ class EditorPickImageField extends StatelessWidget {
     // Only editor picks use a landscape frame. Other photo inputs stay unchanged.
     final size = Size(104.w, 78.w);
     final path = imagePath;
-    if (path != null) {
+    if (path != null || imageUrl?.isNotEmpty == true) {
       return EditablePhotoFrame(
         thumbnailSize: size,
         topOffset: -6.r,
@@ -35,12 +38,14 @@ class EditorPickImageField extends StatelessWidget {
         onRemove: onRemove,
         thumbnail: ClipRRect(
           borderRadius: BorderRadius.circular(8.r),
-          child: Image.file(
-            File(path),
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) =>
-                const ColoredBox(color: AppColors.gray100),
-          ),
+          child: path == null
+              ? RetryingNetworkImage(url: imageUrl)
+              : Image.file(
+                  File(path),
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) =>
+                      const ColoredBox(color: AppColors.gray100),
+                ),
         ),
       );
     }

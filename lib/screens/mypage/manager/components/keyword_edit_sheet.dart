@@ -3,10 +3,12 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:muntum/api/api_exception.dart';
 import 'package:muntum/components/button_solid.dart';
+import 'package:muntum/components/filter_chip.dart';
 import 'package:muntum/components/popup_widget.dart';
 import 'package:muntum/constants/colors.dart';
 import 'package:muntum/constants/typography.dart';
 import 'package:muntum/models/keyword_model.dart';
+import 'package:muntum/models/keyword_type.dart';
 import 'package:muntum/screens/mypage/manager/components/keyword_name_field.dart';
 import 'package:muntum/services/keyword_service.dart';
 import 'package:muntum/stores/auth_state.dart';
@@ -26,7 +28,7 @@ class KeywordEditResult {
   final KeywordModel keyword;
 }
 
-/// Opens the name-only editor above the keyboard using the supplied service.
+/// Opens the name and type editor above the keyboard.
 Future<KeywordEditResult?> showKeywordEditSheet(
   BuildContext context, {
   required KeywordService service,
@@ -45,7 +47,7 @@ Future<KeywordEditResult?> showKeywordEditSheet(
   builder: (_) => KeywordEditSheet(service: service, keyword: keyword),
 );
 
-/// Adds or renames a keyword, preserving optional fields on an existing item.
+/// Edits a keyword's name and type while preserving its optional metadata.
 class KeywordEditSheet extends StatefulWidget {
   /// Creates an add sheet when [keyword] is omitted, or an edit sheet otherwise.
   const KeywordEditSheet({super.key, required this.service, this.keyword});
@@ -65,9 +67,12 @@ class _KeywordEditSheetState extends State<KeywordEditSheet> {
   final _focusNode = FocusNode();
   final _userId = AuthState.instance.userId;
   KeywordModel? _detail;
+  KeywordType? _selectedType;
+  bool _typeChanged = false;
   bool _loadingDetail = false;
   bool _busy = false;
   String? _error;
+  String? _typeError;
 
   bool get _editing => widget.keyword != null;
   bool get _authorized =>
@@ -79,6 +84,7 @@ class _KeywordEditSheetState extends State<KeywordEditSheet> {
   void initState() {
     super.initState();
     _controller = TextEditingController(text: widget.keyword?.name ?? '');
+    _selectedType = KeywordType.fromApiValue(widget.keyword?.type);
     if (_editing) _loadDetail();
   }
 
@@ -97,7 +103,13 @@ class _KeywordEditSheetState extends State<KeywordEditSheet> {
       if (_controller.text == widget.keyword!.name) {
         _controller.text = detail.name;
       }
-      setState(() => _detail = detail);
+      setState(() {
+        _detail = detail;
+        // A late detail response must not override an explicit chip selection.
+        if (!_typeChanged) {
+          _selectedType = KeywordType.fromApiValue(detail.type);
+        }
+      });
     } catch (error) {
       if (mounted) setState(() => _error = _errorText(error));
     } finally {
@@ -124,14 +136,24 @@ class _KeywordEditSheetState extends State<KeywordEditSheet> {
       _focusNode.requestFocus();
       return;
     }
+    final type = _selectedType;
+    if (type == null) {
+      setState(() => _typeError = '유형을 선택해주세요.');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
+      _typeError = null;
     });
     try {
       final keyword = _editing
-          ? await widget.service.renameManagementKeyword(_detail!, name)
-          : await widget.service.createManagementKeyword(name);
+          ? await widget.service.renameManagementKeyword(
+              _detail!,
+              name,
+              type: type,
+            )
+          : await widget.service.createManagementKeyword(name, type: type);
       if (!mounted || !_authorized) return;
       setState(() => _busy = false);
       Navigator.pop(
@@ -201,6 +223,56 @@ class _KeywordEditSheetState extends State<KeywordEditSheet> {
         ),
       );
 
+  Widget _buildTypeSelector() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text('유형', style: AppTypography.body2.copyWith(color: AppColors.gray700)),
+      SizedBox(height: 8.h),
+      Wrap(
+        spacing: 8.w,
+        runSpacing: 8.h,
+        children: [
+          for (final type in KeywordType.values)
+            Semantics(
+              button: true,
+              selected: _selectedType == type,
+              enabled: !_busy,
+              child: GestureDetector(
+                key: ValueKey('keyword-type-${type.name}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: _busy
+                    ? null
+                    : () => setState(() {
+                        _selectedType = type;
+                        _typeChanged = true;
+                        _typeError = null;
+                      }),
+                child: FilterChipWidget(
+                  text: type.apiValue,
+                  textColor: _selectedType == type
+                      ? AppColors.white
+                      : AppColors.gray800,
+                  backgroundColor: _selectedType == type
+                      ? AppColors.gray900
+                      : AppColors.white,
+                  outlineColor: _selectedType == type
+                      ? AppColors.gray900
+                      : AppColors.lineStrong,
+                ),
+              ),
+            ),
+        ],
+      ),
+      if (_typeError != null) ...[
+        SizedBox(height: 8.h),
+        Text(
+          _typeError!,
+          style: AppTypography.caption1.copyWith(color: AppColors.error),
+        ),
+      ],
+    ],
+  );
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: AuthState.instance,
@@ -266,6 +338,11 @@ class _KeywordEditSheetState extends State<KeywordEditSheet> {
                           focusNode: _focusNode,
                           error: _error,
                           readOnly: _busy,
+                        ),
+                        SizedBox(height: 16.h),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: _buildTypeSelector(),
                         ),
                         if (_editing && !_loadingDetail && _detail == null)
                           TextButton(

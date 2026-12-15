@@ -3,65 +3,112 @@ import 'package:flutter/services.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:muntum/components/app_refresh_indicator.dart';
 import 'package:muntum/components/page_header.dart';
 import 'package:muntum/constants/colors.dart';
 import 'package:muntum/constants/typography.dart';
-import 'package:muntum/data/feed_preview_data.dart';
+import 'package:muntum/controllers/editor_pick_list_controller.dart';
+import 'package:muntum/controllers/curation_feed_controller.dart';
 import 'package:muntum/models/feed_content.dart';
 import 'package:muntum/screens/home/components/feed/curator_feed_card.dart';
 import 'package:muntum/screens/home/components/feed/editor_pick_carousel.dart';
+import 'package:muntum/screens/home/components/feed/editor_pick_load_state.dart';
 import 'package:muntum/screens/home/editor_pick_detail_screen.dart';
 import 'package:muntum/screens/home/editor_pick_list_screen.dart';
 import 'package:muntum/screens/home/search_screen.dart';
 import 'package:muntum/services/analytics_service.dart';
+import 'package:muntum/services/editor_pick_service.dart';
+import 'package:muntum/services/curation_service.dart';
+import 'package:muntum/stores/auth_state.dart';
+import 'package:muntum/components/content_skeleton.dart';
+import 'package:muntum/stores/editor_pick_store.dart';
 
-/// Renders supplied feed data without fetching editor or curator content.
+/// Loads editor picks and public curator notes from their paginated APIs.
 class FeedScreen extends StatefulWidget {
-  /// Creates the feed with Figma fixtures until an API adapter supplies data.
   const FeedScreen({
     super.key,
     required this.isActive,
-    this.editorPicks = FeedPreviewData.editorPicks,
-    this.curatorPosts = FeedPreviewData.curatorPosts,
+    this.service,
+    this.curationService,
   });
-
-  /// Whether the feed tab is selected.
   final bool isActive;
+  final EditorPickService? service;
 
-  /// The ordered picks, shared by carousel, list, and detail.
-  final List<EditorPickData> editorPicks;
-
-  /// The read-only curator notes.
-  final List<CuratorFeedPostData> curatorPosts;
-
+  final CurationService? curationService;
   @override
   State<FeedScreen> createState() => _FeedScreenState();
 }
 
 class _FeedScreenState extends State<FeedScreen> {
   bool _showPickList = false;
-
+  bool _dirty = false;
+  late final EditorPickService _service;
+  late final EditorPickListController _picks;
+  late final CurationFeedController _notes;
+  late Object _viewer;
+  Object get _currentViewer => (
+    AuthState.instance.isLoggedIn,
+    AuthState.instance.userId ?? AuthState.instance.accessToken,
+    AuthState.instance.role,
+  );
   @override
   void initState() {
     super.initState();
-    if (widget.isActive) _logTabView();
+    _service = widget.service ?? EditorPickService();
+    _picks = EditorPickListController(service: _service, pageSize: 5);
+    _notes = CurationFeedController(
+      service: widget.curationService ?? CurationService(),
+    );
+    _viewer = _currentViewer;
+    AuthState.instance.addListener(_authChanged);
+    EditorPickStore.instance.addListener(_changed);
+    if (widget.isActive) _activate();
   }
 
   @override
   void didUpdateWidget(covariant FeedScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!oldWidget.isActive && widget.isActive) _logTabView();
+    if (!oldWidget.isActive && widget.isActive) _activate();
   }
 
-  void _logTabView() {
+  void _activate() {
     unawaited(AnalyticsService.instance.logHomeTabView('all'));
+    if ((!_picks.hasLoaded && !_picks.loading) || _dirty) {
+      _dirty = false;
+      unawaited(_picks.load());
+    }
+    if (!_notes.hasLoaded && !_notes.loading) unawaited(_notes.load());
   }
 
-  void _openPick(EditorPickData pick) {
-    // The list stays in the tab shell; the detail intentionally covers it.
-    Navigator.of(context, rootNavigator: true).push<void>(
-      MaterialPageRoute(builder: (_) => EditorPickDetailScreen(pick: pick)),
-    );
+  void _authChanged() {
+    if (_viewer == _currentViewer) return;
+    _viewer = _currentViewer;
+    _notes.reset();
+    if (widget.isActive) _activate();
+  }
+
+  void _changed() {
+    _dirty = true;
+    if (widget.isActive) _activate();
+  }
+
+  Future<void> _refresh() async {
+    await Future.wait([_picks.load(refresh: true), _notes.load(refresh: true)]);
+  }
+
+  void _openPick(EditorPickData pick) =>
+      Navigator.of(context, rootNavigator: true).push<void>(
+        MaterialPageRoute(
+          builder: (_) => EditorPickDetailScreen(pick: pick, service: _service),
+        ),
+      );
+  @override
+  void dispose() {
+    EditorPickStore.instance.removeListener(_changed);
+    AuthState.instance.removeListener(_authChanged);
+    _picks.dispose();
+    _notes.dispose();
+    super.dispose();
   }
 
   @override
@@ -80,7 +127,7 @@ class _FeedScreenState extends State<FeedScreen> {
       ),
       child: _showPickList
           ? EditorPickListScreen(
-              picks: widget.editorPicks,
+              service: _service,
               onBack: () => setState(() => _showPickList = false),
               onPickTap: _openPick,
             )
@@ -119,29 +166,62 @@ class _FeedScreenState extends State<FeedScreen> {
                     ),
                   ),
                   Expanded(
-                    child: ListView(
-                      key: const PageStorageKey('feed-content'),
-                      padding: EdgeInsets.only(bottom: 120.h),
-                      children: [
-                        EditorPickCarousel(
-                          picks: widget.editorPicks,
-                          onPickTap: _openPick,
-                          onSeeAll: () => setState(() => _showPickList = true),
-                        ),
-                        SizedBox(height: 24.h),
-                        Divider(
-                          height: 8.h,
-                          thickness: 8.h,
-                          color: AppColors.lineNormal,
-                        ),
-                        for (final post in widget.curatorPosts) ...[
-                          CuratorFeedCard(
-                            key: ValueKey('feed-note-${post.id}'),
-                            post: post,
+                    child: ListenableBuilder(
+                      listenable: Listenable.merge([_picks, _notes]),
+                      builder: (_, _) {
+                        final picks = _picks.items;
+                        final showEditorPicks =
+                            picks.isNotEmpty || !_picks.hasLoaded;
+                        return AppRefreshIndicator(
+                          onRefresh: _refresh,
+                          child: ListView(
+                            key: const PageStorageKey('feed-content'),
+                            padding: EdgeInsets.only(bottom: 87.h),
+                            children: [
+                              if (showEditorPicks)
+                                Column(
+                                  key: const ValueKey(
+                                    'feed-editor-pick-section',
+                                  ),
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (picks.isEmpty)
+                                      EditorPickLoadState(controller: _picks)
+                                    else
+                                      EditorPickCarousel(
+                                        picks: picks,
+                                        onPickTap: _openPick,
+                                        onSeeAll: () => setState(
+                                          () => _showPickList = true,
+                                        ),
+                                      ),
+                                    SizedBox(height: 24.h),
+                                    Divider(
+                                      height: 8.h,
+                                      thickness: 8.h,
+                                      color: AppColors.lineNormal,
+                                    ),
+                                  ],
+                                ),
+                              for (final post in _notes.items) ...[
+                                CuratorFeedCard(
+                                  key: ValueKey('feed-note-${post.id}'),
+                                  post: post,
+                                ),
+                                const Divider(
+                                  height: 1,
+                                  color: AppColors.lineNormal,
+                                ),
+                              ],
+                              if (_notes.items.isEmpty ||
+                                  _notes.hasMore ||
+                                  _notes.error != null)
+                                _CurationFeedState(controller: _notes),
+                            ],
                           ),
-                          const Divider(height: 1, color: AppColors.lineNormal),
-                        ],
-                      ],
+                        );
+                      },
                     ),
                   ),
                 ],
@@ -149,4 +229,70 @@ class _FeedScreenState extends State<FeedScreen> {
             ),
     ),
   );
+}
+
+class _CurationFeedState extends StatelessWidget {
+  const _CurationFeedState({required this.controller});
+  final CurationFeedController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!controller.hasLoaded && controller.loading) {
+      return Padding(
+        key: const ValueKey('curation-feed-loading'),
+        padding: EdgeInsets.all(20.r),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                SkeletonBlock(width: 40.r, height: 40.r, radius: 999),
+                SizedBox(width: 12.w),
+                SkeletonBlock(width: 100.w, height: 16.h),
+              ],
+            ),
+            SizedBox(height: 20.h),
+            SkeletonBlock(height: 21.h),
+            SizedBox(height: 8.h),
+            for (var line = 0; line < 4; line++) ...[
+              SkeletonBlock(height: 18.h),
+              SizedBox(height: 6.h),
+            ],
+            SizedBox(height: 12.h),
+            SkeletonBlock(height: 67.h),
+          ],
+        ),
+      );
+    }
+    if (controller.error != null || controller.hasMore) {
+      return Padding(
+        padding: EdgeInsets.all(20.r),
+        child: TextButton(
+          key: const ValueKey('curation-feed-more'),
+          onPressed: controller.loading
+              ? null
+              : controller.error != null
+              ? controller.retry
+              : () => controller.load(more: true),
+          child: Text(
+            controller.error != null
+                ? '${controller.error}\n다시 시도'
+                : controller.loading
+                ? '불러오는 중'
+                : '더 불러오기',
+          ),
+        ),
+      );
+    }
+    return Padding(
+      key: const ValueKey('curation-feed-empty'),
+      padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 48.h),
+      child: Center(
+        child: Text(
+          '아직 공개된 큐레이션 노트가 없어요.',
+          style: AppTypography.body3.copyWith(color: AppColors.gray600),
+        ),
+      ),
+    );
+  }
 }

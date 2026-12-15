@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:muntum/models/keyword_model.dart';
+import 'package:muntum/models/keyword_type.dart';
 import 'package:muntum/services/keyword_service.dart';
 
 /// An in-memory data source; widget tests never mutate the production server.
@@ -23,6 +24,7 @@ class FakeKeywordManagementService extends KeywordService {
   int renameCalls = 0;
   int deleteCalls = 0;
   String? lastName;
+  KeywordType? lastType;
   KeywordModel? original;
   Object? listError;
   Object? detailError;
@@ -47,13 +49,17 @@ class FakeKeywordManagementService extends KeywordService {
   }
 
   @override
-  Future<KeywordModel> createManagementKeyword(String name) async {
+  Future<KeywordModel> createManagementKeyword(
+    String name, {
+    required KeywordType type,
+  }) async {
     createCalls++;
     lastName = name;
+    lastType = type;
     if (mutationError != null) throw mutationError!;
     final keyword = pendingSave != null
         ? await pendingSave!.future
-        : KeywordModel(id: 'new-$createCalls', name: name);
+        : KeywordModel(id: 'new-$createCalls', name: name, type: type.apiValue);
     keywords.add(keyword);
     return keyword;
   }
@@ -61,16 +67,18 @@ class FakeKeywordManagementService extends KeywordService {
   @override
   Future<KeywordModel> renameManagementKeyword(
     KeywordModel original,
-    String name,
-  ) async {
+    String name, {
+    required KeywordType type,
+  }) async {
     renameCalls++;
     this.original = original;
     lastName = name;
+    lastType = type;
     if (mutationError != null) throw mutationError!;
     final keyword = KeywordModel(
       id: original.id,
       name: name,
-      type: original.type,
+      type: type.apiValue,
       category: original.category,
       description: original.description,
     );

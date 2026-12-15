@@ -50,7 +50,7 @@ void main() {
     await tester.tap(tile);
     await tester.pumpAndSettle();
     expect(find.byType(EditorPickManageScreen), findsOneWidget);
-    expect(find.text('7개'), findsOneWidget);
+    expect(find.text('에디터픽 관리'), findsWidgets);
     tester.widget<AppBarWidget>(find.byType(AppBarWidget)).onLeadingTap!();
     await tester.pumpAndSettle();
     expect(find.byType(EditorPickManageScreen), findsNothing);

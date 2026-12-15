@@ -4,15 +4,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:muntum/constants/colors.dart';
 import 'package:muntum/constants/typography.dart';
 import 'package:muntum/models/feed_content.dart';
-import 'package:muntum/screens/home/components/feed/feed_image_slot.dart';
+import 'package:muntum/components/profile_avatar.dart';
+import 'package:muntum/components/retrying_network_image.dart';
 import 'package:muntum/screens/home/components/feed/feed_program_tile.dart';
 
-/// The static curator-note layout, deliberately without tap or like callbacks.
+/// Public API content in the existing read-only curator-note layout.
 class CuratorFeedCard extends StatelessWidget {
   /// Creates a card from supplied data rather than calling a service.
   const CuratorFeedCard({super.key, required this.post});
 
-  /// The authored text, like state, and reserved photo count.
+  /// The server's text, author, images and viewer like state.
   final CuratorFeedPostData post;
 
   @override
@@ -23,19 +24,11 @@ class CuratorFeedCard extends StatelessWidget {
       children: [
         Row(
           children: [
-            Stack(
-              children: [
-                FeedImageSlot(width: 40.r, height: 40.r, radius: 999),
-                Positioned(
-                  right: 0,
-                  bottom: 0,
-                  child: SvgPicture.asset(
-                    'assets/icons/curator_badge.svg',
-                    width: 16.r,
-                    height: 16.r,
-                  ),
-                ),
-              ],
+            ProfileAvatar(
+              userId: post.curatorId,
+              imageUrl: post.profileImageUrl,
+              role: post.authorRole,
+              useCurrentUserImage: false,
             ),
             SizedBox(width: 12.w),
             Expanded(
@@ -69,19 +62,25 @@ class CuratorFeedCard extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: AppTypography.body2.copyWith(color: AppColors.gray600),
         ),
-        if (post.photoCount > 0) ...[
+        if (post.imageUrls.isNotEmpty) ...[
           SizedBox(height: 16.h),
           SizedBox(
             height: 107.h,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              itemCount: post.photoCount,
+              itemCount: post.imageUrls.length,
               separatorBuilder: (_, _) => SizedBox(width: 8.w),
-              itemBuilder: (_, index) => FeedImageSlot(
-                key: ValueKey('${post.id}-photo-$index'),
-                width: 80.w,
-                height: 107.h,
-                radius: 8.r,
+              itemBuilder: (_, index) => ClipRRect(
+                borderRadius: BorderRadius.circular(8.r),
+                child: SizedBox(
+                  key: ValueKey('${post.id}-photo-$index'),
+                  width: 80.w,
+                  height: 107.h,
+                  child: RetryingNetworkImage(
+                    url: post.imageUrls[index],
+                    placeholderColor: AppColors.gray100,
+                  ),
+                ),
               ),
             ),
           ),

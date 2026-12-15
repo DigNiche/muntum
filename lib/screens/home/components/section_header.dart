@@ -10,6 +10,7 @@ class SectionHeader1 extends StatelessWidget {
   final VoidCallback? onButtonTap;
   final double? horizontalPadding;
   final double? verticalPadding;
+  final bool wrapTitle;
   const SectionHeader1({
     super.key,
     required this.text,
@@ -17,10 +18,15 @@ class SectionHeader1 extends StatelessWidget {
     this.onButtonTap,
     this.horizontalPadding,
     this.verticalPadding,
+    this.wrapTitle = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final title = Text(
+      text,
+      style: AppTypography.title3.copyWith(color: AppColors.gray900),
+    );
     return Container(
       color: Colors.transparent,
       padding: EdgeInsets.symmetric(
@@ -30,10 +36,7 @@ class SectionHeader1 extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            text,
-            style: AppTypography.title3.copyWith(color: AppColors.gray900),
-          ),
+          if (wrapTitle) Flexible(child: title) else title,
           if (buttonName.isNotEmpty)
             GestureDetector(
               onTap: onButtonTap,

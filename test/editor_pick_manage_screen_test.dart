@@ -10,8 +10,20 @@ import 'package:material_ui/material_ui.dart';
 import 'package:muntum/constants/app_theme.dart';
 import 'package:muntum/screens/mypage/manager/components/editor_pick_manage_card.dart';
 import 'package:muntum/screens/mypage/manager/editor_pick_manage_screen.dart';
+import 'package:muntum/screens/mypage/manager/editor_pick_edit_screen.dart';
+import 'package:muntum/services/editor_pick_service.dart';
+import 'package:muntum/stores/auth_state.dart';
+import 'support/editor_pick_fixture.dart';
 
 void main() {
+  setUp(
+    () => AuthState.instance.replace(
+      accessToken: 'fixture',
+      role: 'MANAGER',
+      userId: 'fixture',
+    ),
+  );
+  tearDown(AuthState.instance.clear);
   setUpAll(() async {
     final font = FontLoader('SUIT')
       ..addFont(rootBundle.load('assets/fonts/SUIT-Regular.ttf'))
@@ -36,9 +48,11 @@ void main() {
         designSize: const Size(390, 844),
         builder: (_, _) => MaterialApp(
           theme: AppTheme.light.copyWith(platform: platform),
-          home: const RepaintBoundary(
+          home: RepaintBoundary(
             key: ValueKey('editor-pick-preview'),
-            child: EditorPickManageScreen(),
+            child: EditorPickManageScreen(
+              service: EditorPickService(client: EditorPickFixtureApi()),
+            ),
           ),
         ),
       ),
@@ -78,7 +92,7 @@ void main() {
         });
       }
 
-      await tester.drag(find.byType(ListView), const Offset(0, -1600));
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -1600));
       await tester.pumpAndSettle();
       expect(find.byType(EditorPickManageCard), findsWidgets);
       expect(tester.takeException(), isNull);
@@ -106,7 +120,17 @@ void main() {
           );
           await tester.tap(find.text(action));
           await tester.pumpAndSettle();
-          expect(find.text('7개'), findsOneWidget);
+          if (action == '수정하기') {
+            expect(find.byType(EditorPickEditScreen), findsOneWidget);
+            expect(find.text('에디터픽 수정'), findsOneWidget);
+          } else {
+            if (action == '삭제하기') {
+              expect(find.text('에디터픽을 삭제할까요?'), findsOneWidget);
+              await tester.tap(find.text('취소'));
+              await tester.pumpAndSettle();
+            }
+            expect(find.text('7개'), findsOneWidget);
+          }
           expect(find.byType(CupertinoActionSheet), findsNothing);
           expect(find.byType(BottomSheet), findsNothing);
           expect(tester.takeException(), isNull);

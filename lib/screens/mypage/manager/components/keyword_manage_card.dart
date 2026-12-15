@@ -7,7 +7,6 @@ import 'package:muntum/models/keyword_model.dart';
 
 /// A keyword row with the design's 50-point minimum height and edit target.
 class KeywordManageCard extends StatelessWidget {
-  /// Creates a card; only the pencil starts editing.
   const KeywordManageCard({
     super.key,
     required this.keyword,
@@ -21,42 +20,49 @@ class KeywordManageCard extends StatelessWidget {
   final VoidCallback onEdit;
 
   @override
-  Widget build(BuildContext context) => Container(
-    constraints: BoxConstraints(minHeight: 50.h),
-    padding: EdgeInsets.fromLTRB(16.w, 3.h, 2.w, 3.h),
-    decoration: BoxDecoration(
-      color: AppColors.white,
-      borderRadius: BorderRadius.circular(10.r),
-    ),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            keyword.name,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppTypography.body1.copyWith(color: AppColors.gray900),
-          ),
-        ),
-        IconButton(
-          tooltip: '${keyword.name} 수정',
-          onPressed: onEdit,
-          padding: EdgeInsets.zero,
-          constraints: BoxConstraints(minWidth: 44.w, minHeight: 44.h),
-          style: IconButton.styleFrom(
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          icon: SvgPicture.asset(
-            'assets/icons/edit.svg',
-            width: 16.r,
-            height: 16.r,
-            colorFilter: const ColorFilter.mode(
-              AppColors.gray400,
-              BlendMode.srcIn,
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: onEdit,
+    child: Container(
+      constraints: BoxConstraints(minHeight: 50.h),
+      padding: EdgeInsets.fromLTRB(16.w, 3.h, 2.w, 3.h),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(10.r),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              keyword.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.headline1.copyWith(
+                color: AppColors.gray900,
+                fontWeight: FontWeight.w300,
+              ),
             ),
           ),
-        ),
-      ],
+          IconButton(
+            tooltip: '${keyword.name} 수정',
+            onPressed: onEdit,
+            padding: EdgeInsets.zero,
+            constraints: BoxConstraints(minWidth: 44.w, minHeight: 44.h),
+            style: IconButton.styleFrom(
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            icon: SvgPicture.asset(
+              'assets/icons/edit.svg',
+              width: 16.r,
+              height: 16.r,
+              colorFilter: const ColorFilter.mode(
+                AppColors.gray400,
+                BlendMode.srcIn,
+              ),
+            ),
+          ),
+        ],
+      ),
     ),
   );
 }

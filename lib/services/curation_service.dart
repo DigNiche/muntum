@@ -4,6 +4,7 @@ import 'package:muntum/api/api_endpoints.dart';
 import 'package:muntum/api/api_response.dart';
 import 'package:muntum/models/curation_model.dart';
 import 'package:muntum/models/curation_like_model.dart';
+import 'package:muntum/models/feed_content.dart';
 import 'package:muntum/stores/auth_state.dart';
 import 'package:muntum/utils/single_line_text.dart';
 
@@ -11,6 +12,21 @@ class CurationService {
   CurationService({ApiClient? client}) : _client = client ?? ApiClient();
 
   final ApiClient _client;
+
+  Future<PageResponse<CuratorFeedPostData>> fetchPublicFeed({
+    int page = 0,
+    int size = 20,
+  }) async {
+    final response = await _client.get(
+      ApiEndpoints.curations,
+      authorized: AuthState.instance.isLoggedIn,
+      queryParameters: {'page': page, 'size': size},
+    );
+    return PageResponse.fromJson(
+      response['data'],
+      CuratorFeedPostData.fromJson,
+    );
+  }
 
   Future<PageResponse<PublicCurationModel>> fetchProgramCurations(
     String programId, {

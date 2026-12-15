@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:muntum/api/api_client.dart';
 import 'package:muntum/api/api_exception.dart';
 import 'package:muntum/models/keyword_model.dart';
+import 'package:muntum/models/keyword_type.dart';
 import 'package:muntum/services/keyword_service.dart';
 
 void main() {
@@ -31,22 +32,33 @@ void main() {
     },
   );
 
-  test(
-    'deployed create contract sends only the trimmed name and no invented type',
-    () async {
-      final client = _Client();
-      final keyword = await KeywordService(
-        client: client,
-      ).createManagementKeyword('  익숙한 것을 새롭게  ');
-      expect(keyword.id, 'uuid-one');
-      expect(client.calls.single, {
-        'method': 'POST',
-        'path': '/api/v1/keywords/taste/keyword',
-        'authorized': true,
-        'body': {'name': '익숙한 것을 새롭게'},
-      });
-    },
-  );
+  for (final type in KeywordType.values) {
+    test(
+      'create sends the trimmed name and selected Korean type ${type.apiValue}',
+      () async {
+        final client = _Client();
+        final keyword = await KeywordService(
+          client: client,
+        ).createManagementKeyword('  익숙한 것을 새롭게  ', type: type);
+        expect(keyword.id, 'uuid-one');
+        expect(client.calls.single, {
+          'method': 'POST',
+          'path': '/api/v1/keywords/taste/keyword',
+          'authorized': true,
+          'body': {'name': '익숙한 것을 새롭게', 'type': type.apiValue},
+        });
+      },
+    );
+  }
+
+  test('type parsing never invents a default for invalid API values', () {
+    for (final type in KeywordType.values) {
+      expect(KeywordType.fromApiValue(type.apiValue), type);
+    }
+    for (final value in [null, '', 'THEME', '테마 ', '알 수 없는 유형']) {
+      expect(KeywordType.fromApiValue(value), isNull);
+    }
+  });
 
   test(
     'detail GET and rename PUT preserve the latest non-name fields',
@@ -54,7 +66,11 @@ void main() {
       final client = _Client();
       final service = KeywordService(client: client);
       final detail = await service.fetchManagementKeyword('uuid-one');
-      await service.renameManagementKeyword(detail, '  수정된 키워드  ');
+      await service.renameManagementKeyword(
+        detail,
+        '  수정된 키워드  ',
+        type: KeywordType.subject,
+      );
       expect(client.calls.first['method'], 'GET');
       expect(client.calls.first['path'], '/api/v1/keywords/uuid-one');
       expect(client.calls.last, {
@@ -63,7 +79,7 @@ void main() {
         'authorized': true,
         'body': {
           'name': '수정된 키워드',
-          'type': '테마',
+          'type': '주제',
           'description': '기존 설명',
           'categories': '몰입/감상',
         },
@@ -72,14 +88,15 @@ void main() {
   );
 
   test(
-    'a name-only existing keyword does not acquire invented metadata',
+    'an existing keyword without a type requires an explicit selection, not invented metadata',
     () async {
       final client = _Client();
       await KeywordService(client: client).renameManagementKeyword(
         const KeywordModel(id: 'uuid-one', name: '기존'),
         '변경',
+        type: KeywordType.situation,
       );
-      expect(client.calls.single['body'], {'name': '변경'});
+      expect(client.calls.single['body'], {'name': '변경', 'type': '상황'});
     },
   );
 
@@ -101,23 +118,21 @@ void main() {
     final service = KeywordService(client: client);
     for (final value in ['  ', List.filled(51, '가').join()]) {
       await expectLater(
-        service.createManagementKeyword(value),
+        service.createManagementKeyword(value, type: KeywordType.theme),
         throwsFormatException,
       );
     }
     expect(client.calls, isEmpty);
   });
 
-  for (final code in [
-    'KEYWORD_NAME_ALREADY_EXISTS',
-    'KEYWORD_IN_USE',
-    'FORBIDDEN',
-  ]) {
+  for (final code in ['K002', 'K003', 'A005']) {
     test('$code is not reported as a successful mutation', () async {
       final client = _Client()
         ..failure = ApiException(message: code, code: code);
       await expectLater(
-        KeywordService(client: client).createManagementKeyword('키워드'),
+        KeywordService(
+          client: client,
+        ).createManagementKeyword('키워드', type: KeywordType.theme),
         throwsA(isA<ApiException>()),
       );
     });
@@ -126,7 +141,9 @@ void main() {
   test('a malformed success response does not create a fake keyword', () async {
     final client = _Client()..malformed = true;
     await expectLater(
-      KeywordService(client: client).createManagementKeyword('키워드'),
+      KeywordService(
+        client: client,
+      ).createManagementKeyword('키워드', type: KeywordType.theme),
       throwsFormatException,
     );
   });

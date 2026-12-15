@@ -15,12 +15,24 @@ import 'package:muntum/constants/app_theme.dart';
 import 'package:muntum/models/program_model.dart';
 import 'package:muntum/screens/mypage/manager/components/editor_pick_program_search_sheet.dart';
 import 'package:muntum/screens/mypage/manager/components/editor_pick_program_tile.dart';
+import 'package:muntum/screens/mypage/manager/components/editor_pick_image_field.dart';
 import 'package:muntum/screens/mypage/manager/editor_pick_edit_screen.dart';
 import 'package:muntum/screens/mypage/manager/editor_pick_manage_screen.dart';
 import 'package:muntum/services/program_service.dart';
 import 'package:muntum/utils/image_upload_format.dart';
+import 'package:muntum/services/editor_pick_service.dart';
+import 'package:muntum/stores/auth_state.dart';
+import 'support/editor_pick_fixture.dart';
 
 void main() {
+  setUp(
+    () => AuthState.instance.replace(
+      accessToken: 'fixture',
+      role: 'MANAGER',
+      userId: 'fixture',
+    ),
+  );
+  tearDown(AuthState.instance.clear);
   setUpAll(() async {
     final font = FontLoader('SUIT');
     for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
@@ -61,7 +73,23 @@ void main() {
         designSize: const Size(390, 844),
         builder: (_, _) => RepaintBoundary(
           key: const ValueKey('edit-preview'),
-          child: MaterialApp(theme: AppTheme.light, home: child),
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: child is EditorPickEditScreen
+                ? EditorPickEditScreen(
+                    programService: child.programService,
+                    imagePicker: child.imagePicker,
+                    imagePreparer: child.imagePreparer,
+                    editorService: EditorPickService(
+                      client: EditorPickFixtureApi(),
+                    ),
+                  )
+                : child is EditorPickManageScreen
+                ? EditorPickManageScreen(
+                    service: EditorPickService(client: EditorPickFixtureApi()),
+                  )
+                : child,
+          ),
         ),
       ),
     );
@@ -72,6 +100,21 @@ void main() {
     await tester.ensureVisible(find.text('프로그램 추가'));
     await tester.tap(find.text('프로그램 추가'));
     await tester.pumpAndSettle();
+  }
+
+  Future<void> waitForImage(WidgetTester tester) async {
+    for (var attempt = 0; attempt < 100; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+      if (!tester
+          .widget<EditorPickImageField>(find.byType(EditorPickImageField))
+          .isPicking) {
+        return;
+      }
+    }
+    fail('Image validation did not complete.');
   }
 
   Future<void> addProgram(WidgetTester tester, String id) async {
@@ -279,6 +322,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(picker.quality, 88);
       expect(picker.source, ImageSource.gallery);
+      await waitForImage(tester);
       final frame = tester.widget<EditablePhotoFrame>(
         find.byType(EditablePhotoFrame),
       );
@@ -289,11 +333,6 @@ void main() {
       await addProgram(tester, '1');
       expect(submit(tester).onTap, isNotNull);
       await capture(tester, 'registration-filled');
-      await tester.ensureVisible(find.text('등록하기'));
-      await tester.tap(find.text('등록하기'));
-      await tester.pumpAndSettle();
-      expect(find.text('에디터픽 등록 API는 아직 연결되지 않았어요.'), findsOneWidget);
-      expect(find.byType(EditorPickEditScreen), findsOneWidget);
       await tester.ensureVisible(
         find.byKey(const ValueKey('photo-remove-button')),
       );
@@ -332,6 +371,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(convertedPath, endsWith('.jpg'));
       expect(quality, 88);
+      await waitForImage(tester);
       expect(File(convertedPath!).existsSync(), isTrue);
       await tester.pumpWidget(const SizedBox());
       await tester.runAsync(() async {

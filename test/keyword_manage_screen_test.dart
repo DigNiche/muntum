@@ -8,14 +8,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:muntum/api/api_exception.dart';
 import 'package:muntum/components/appbar.dart';
+import 'package:muntum/components/app_toast_content.dart';
 import 'package:muntum/components/content_skeleton.dart';
+import 'package:muntum/components/filter_chip.dart';
 import 'package:muntum/constants/app_theme.dart';
 import 'package:muntum/constants/colors.dart';
 import 'package:muntum/models/keyword_model.dart';
+import 'package:muntum/models/keyword_type.dart';
 import 'package:muntum/screens/mypage/manager/components/keyword_edit_sheet.dart';
 import 'package:muntum/screens/mypage/manager/components/keyword_manage_card.dart';
 import 'package:muntum/screens/mypage/manager/keyword_manage_screen.dart';
 import 'package:muntum/stores/auth_state.dart';
+import 'package:muntum/utils/app_toast.dart';
 import 'support/keyword_management_fake.dart';
 
 void main() {
@@ -101,10 +105,213 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> selectType(WidgetTester tester, KeywordType type) async {
+    await tester.tap(find.byKey(ValueKey('keyword-type-${type.name}')));
+    await tester.pumpAndSettle();
+  }
+
+  FilterChipWidget typeChip(WidgetTester tester, KeywordType type) =>
+      tester.widget<FilterChipWidget>(
+        find.descendant(
+          of: find.byKey(ValueKey('keyword-type-${type.name}')),
+          matching: find.byType(FilterChipWidget),
+        ),
+      );
+
   void keyboard(WidgetTester tester) {
     tester.view.padding = const FakeViewPadding(top: 50);
     tester.view.viewInsets = const FakeViewPadding(bottom: 291);
   }
+
+  for (final size in [
+    const Size(390, 844),
+    const Size(320, 640),
+    const Size(1024, 1366),
+  ]) {
+    for (final action in ['add', 'edit', 'delete']) {
+      testWidgets('$action toast overlays the stationary FAB at $size', (
+        tester,
+      ) async {
+        final service = FakeKeywordManagementService();
+        await pump(
+          tester,
+          service,
+          size: size,
+          textScale: size.width == 390 ? 1 : 1.5,
+        );
+        final fab = find.byType(FloatingActionButton);
+        final original = tester.getRect(fab);
+        if (action == 'add') {
+          await openAdd(tester);
+          await tester.enterText(find.byType(TextField), '토스트 확인');
+          await selectType(tester, KeywordType.subject);
+          await tester.tap(find.text('추가하기'));
+        } else {
+          await openEdit(tester);
+          if (action == 'edit') {
+            await tester.tap(find.text('저장하기'));
+          } else {
+            await tester.tap(find.byTooltip('키워드 삭제'));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('삭제').last);
+          }
+        }
+        await tester.pumpAndSettle();
+        final toast = find.byKey(const ValueKey('keyword-toast-overlay'));
+        expect(toast, findsOneWidget);
+        expect(
+          DefaultTextStyle.of(tester.element(toast)).style.decoration,
+          isNot(TextDecoration.underline),
+        );
+        expect(find.byType(SnackBar), findsNothing);
+        expect(
+          tester.widget<AppToastContent>(toast).showIcon,
+          action != 'delete',
+        );
+        expect(tester.getRect(fab), original);
+        expect(tester.getRect(toast).overlaps(original), isTrue);
+        expect(tester.getBottomRight(toast).dy, closeTo(original.bottom, 0.1));
+        expect(tester.getBottomRight(toast).dy, lessThanOrEqualTo(size.height));
+        if (size.width == 390) await capture(tester, 'toast-overlay-$action');
+        await tester.tapAt(original.center);
+        await tester.pumpAndSettle();
+        expect(find.byType(KeywordEditSheet), findsNothing);
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pumpAndSettle();
+        expect(toast, findsNothing);
+        expect(tester.getRect(fab), original);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  testWidgets('overlay is removed immediately when management access is lost', (
+    tester,
+  ) async {
+    await pump(tester, FakeKeywordManagementService());
+    await openEdit(tester);
+    await tester.tap(find.text('저장하기'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('keyword-toast-overlay')), findsOneWidget);
+    AuthState.instance.clear();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('keyword-toast-overlay')), findsNothing);
+    await tester.pump(const Duration(seconds: 3));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('disposing the page cancels its overlay timer', (tester) async {
+    await pump(tester, FakeKeywordManagementService());
+    await openEdit(tester);
+    await tester.tap(find.text('저장하기'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.byType(AppToastContent), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'shared toast keeps its existing floating behavior unless explicitly changed',
+    (tester) async {
+      await pump(tester, FakeKeywordManagementService());
+      final original = tester.getRect(find.byType(FloatingActionButton));
+      showAppToast(tester.element(find.byType(KeywordManageScreen)), '공통 토스트');
+      await tester.pumpAndSettle();
+      final toast = find.byType(SnackBar);
+      expect(
+        tester.widget<SnackBar>(toast).behavior,
+        SnackBarBehavior.floating,
+      );
+      expect(tester.getBottomRight(toast).dy, lessThanOrEqualTo(original.top));
+      expect(tester.getRect(find.byType(FloatingActionButton)), original);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'toast content matches Figma padding, radius, blur, color and optional icon spacing',
+    (tester) async {
+      await pump(tester, FakeKeywordManagementService());
+      Future<void> pumpToast({bool showIcon = true}) async {
+        await tester.pumpWidget(
+          ScreenUtilPlusInit(
+            designSize: const Size(390, 844),
+            minTextAdapt: true,
+            splitScreenMode: true,
+            builder: (_, _) => MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: Center(
+                  child: SizedBox(
+                    width: 350,
+                    child: AppToastContent(
+                      message: '키워드가 추가되었습니다.',
+                      showIcon: showIcon,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await pumpToast();
+      final toast = find.byType(AppToastContent);
+      expect(tester.getSize(toast).width, 350);
+      expect(tester.getSize(toast).height, closeTo(48, 1));
+      expect(
+        tester.widget<ClipRRect>(find.byType(ClipRRect)).borderRadius,
+        BorderRadius.circular(8),
+      );
+      expect(
+        tester
+            .widget<BackdropFilter>(find.byType(BackdropFilter))
+            .filter
+            .toString(),
+        ui.ImageFilter.blur(sigmaX: 6, sigmaY: 6).toString(),
+      );
+      final row = tester.widget<Row>(
+        find.descendant(of: toast, matching: find.byType(Row)),
+      );
+      expect((row.children[0] as Container).decoration, isA<BoxDecoration>());
+      expect(
+        ((row.children[0] as Container).decoration as BoxDecoration).color,
+        AppColors.primary600,
+      );
+      expect((row.children[1] as SizedBox).width, 10);
+      final surface = tester.widget<Container>(
+        find.descendant(
+          of: toast,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is Container && widget.padding != null,
+          ),
+        ),
+      );
+      expect(
+        surface.padding,
+        const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      );
+      expect((surface.decoration as BoxDecoration).color, AppColors.dimStrong);
+      await pumpToast(showIcon: false);
+      final iconlessRow = tester.widget<Row>(
+        find.descendant(
+          of: find.byType(AppToastContent),
+          matching: find.byType(Row),
+        ),
+      );
+      expect(iconlessRow.children, hasLength(1));
+      expect(
+        tester.getTopLeft(find.text('키워드가 추가되었습니다.')).dx -
+            tester.getTopLeft(find.byType(AppToastContent)).dx,
+        16,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final topInset in [0.0, 24.0, 62.0]) {
     testWidgets('header uses existing fixed spacing with inset $topInset', (
@@ -165,6 +372,37 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final target in ['name', 'empty area', 'pencil']) {
+    testWidgets('keyword $target opens the same editor exactly once', (
+      tester,
+    ) async {
+      final service = FakeKeywordManagementService();
+      await pump(tester, service);
+      final card = find.byKey(const ValueKey('keyword-keyword-0'));
+      if (target == 'name') {
+        await tester.tap(find.text('가만히 못 있는 편'));
+      } else if (target == 'empty area') {
+        final bounds = tester.getRect(card);
+        await tester.tapAt(Offset(bounds.right - 60, bounds.top + 5));
+      } else {
+        await tester.tap(find.byTooltip('가만히 못 있는 편 수정'));
+      }
+      await tester.pumpAndSettle();
+
+      expect(find.byType(KeywordEditSheet), findsOneWidget);
+      expect(find.text('키워드 수정'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        '가만히 못 있는 편',
+      );
+      expect(service.detailCalls, 1);
+      expect(service.createCalls, 0);
+      expect(service.renameCalls, 0);
+      expect(service.deleteCalls, 0);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets(
     'add autofocuses one name input, clears it, and reports server success',
     (tester) async {
@@ -193,12 +431,14 @@ void main() {
         isEmpty,
       );
       await tester.enterText(find.byType(TextField), '익숙한 것을 새롭게');
+      await selectType(tester, KeywordType.theme);
       await tester.pumpAndSettle();
       await capture(tester, 'add-filled');
       await tester.tap(find.text('추가하기'));
       await tester.pumpAndSettle();
       expect(service.createCalls, 1);
       expect(service.lastName, '익숙한 것을 새롭게');
+      expect(service.lastType, KeywordType.theme);
       expect(find.byType(KeywordEditSheet), findsNothing);
       expect(find.text('4개'), findsOneWidget);
       expect(find.text('익숙한 것을 새롭게'), findsOneWidget);
@@ -222,6 +462,7 @@ void main() {
         message: '이미 존재하는 키워드명입니다.',
       );
       await tester.enterText(find.byType(TextField), '중복 키워드');
+      await selectType(tester, KeywordType.situation);
       await tester.tap(find.text('추가하기'));
       await tester.pumpAndSettle();
       expect(find.text('이미 존재하는 키워드명입니다.'), findsOneWidget);
@@ -235,6 +476,228 @@ void main() {
     },
   );
 
+  for (final scenario in [
+    (action: 'add', message: '유효하지 않은 키워드 타입입니다'),
+    (action: 'add', message: '서버에서 전달한 새 오류입니다.\n유형을 확인해주세요!'),
+    (action: 'edit', message: '서버에서 전달한 수정 오류입니다.'),
+    (action: 'delete', message: '서버에서 전달한 삭제 오류입니다.'),
+  ]) {
+    testWidgets(
+      'keyword ${scenario.action} shows the API message verbatim: ${scenario.message}',
+      (tester) async {
+        final service = FakeKeywordManagementService()
+          ..mutationError = ApiException(
+            statusCode: 400,
+            code: 'SERVER_ERROR_CODE',
+            message: scenario.message,
+          );
+        await pump(tester, service);
+        if (scenario.action == 'add') {
+          await openAdd(tester);
+          await selectType(tester, KeywordType.subject);
+        } else {
+          await openEdit(tester);
+        }
+        if (scenario.action == 'delete') {
+          await tester.tap(find.byTooltip('키워드 삭제'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('삭제').last);
+        } else {
+          await tester.enterText(find.byType(TextField), '테스트키워드');
+          await tester.tap(
+            find.text(scenario.action == 'add' ? '추가하기' : '저장하기'),
+          );
+        }
+        await tester.pumpAndSettle();
+
+        expect(find.text(scenario.message), findsOneWidget);
+        expect(
+          find.text('[400] (SERVER_ERROR_CODE) ${scenario.message}'),
+          findsNothing,
+        );
+        expect(find.byType(KeywordEditSheet), findsOneWidget);
+        expect(
+          service.createCalls + service.renameCalls + service.deleteCalls,
+          1,
+        );
+        expect(service.keywords, hasLength(3));
+        if (scenario.action != 'delete') {
+          expect(
+            tester.widget<TextField>(find.byType(TextField)).controller!.text,
+            '테스트키워드',
+          );
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'type chips use the same rendered size as a standard filter chip',
+    (tester) async {
+      final service = FakeKeywordManagementService();
+      await pump(tester, service);
+      await openAdd(tester);
+      final chipFinder = find.descendant(
+        of: find.byKey(const ValueKey('keyword-type-theme')),
+        matching: find.byType(FilterChipWidget),
+      );
+      final unselectedSize = tester.getSize(chipFinder);
+      expect(typeChip(tester, KeywordType.theme).padding, isNull);
+      await selectType(tester, KeywordType.theme);
+      expect(tester.getSize(chipFinder), unselectedSize);
+
+      await tester.pumpWidget(
+        ScreenUtilPlusInit(
+          designSize: const Size(390, 844),
+          minTextAdapt: true,
+          splitScreenMode: true,
+          builder: (_, _) => MaterialApp(
+            theme: AppTheme.light,
+            home: const Scaffold(
+              body: Align(
+                alignment: Alignment.topLeft,
+                child: FilterChipWidget(
+                  text: '테마',
+                  textColor: AppColors.gray800,
+                  backgroundColor: AppColors.white,
+                  outlineColor: AppColors.lineStrong,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byType(FilterChipWidget)), unselectedSize);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'add has no default type and missing selection never issues a request',
+    (tester) async {
+      final service = FakeKeywordManagementService();
+      await pump(tester, service);
+      await openAdd(tester);
+      expect(find.byType(FilterChipWidget), findsNWidgets(3));
+      for (final type in KeywordType.values) {
+        expect(typeChip(tester, type).backgroundColor, AppColors.white);
+      }
+      await tester.enterText(find.byType(TextField), '유형 선택이 필요한 키워드');
+      await tester.tap(find.text('추가하기'));
+      await tester.pumpAndSettle();
+      expect(find.text('유형을 선택해주세요.'), findsOneWidget);
+      expect(service.createCalls, 0);
+      await selectType(tester, KeywordType.theme);
+      expect(find.text('유형을 선택해주세요.'), findsNothing);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+        isTrue,
+      );
+      await tester.tap(find.text('추가하기'));
+      await tester.pumpAndSettle();
+      expect(service.createCalls, 1);
+      expect(service.lastType, KeywordType.theme);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final selected in KeywordType.values) {
+    testWidgets(
+      'add chips select exactly one type and submit ${selected.apiValue}',
+      (tester) async {
+        final service = FakeKeywordManagementService();
+        await pump(tester, service);
+        await openAdd(tester);
+        await selectType(tester, KeywordType.theme);
+        await selectType(tester, selected);
+        await selectType(tester, selected);
+        for (final type in KeywordType.values) {
+          expect(
+            typeChip(tester, type).backgroundColor,
+            type == selected ? AppColors.gray900 : AppColors.white,
+          );
+        }
+        await tester.enterText(find.byType(TextField), '유형별 추가');
+        await tester.tap(find.text('추가하기'));
+        await tester.pumpAndSettle();
+        expect(service.createCalls, 1);
+        expect(service.lastType, selected);
+        expect(service.keywords.last.type, selected.apiValue);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'edit preselects the server type and saves a changed type without losing metadata',
+    (tester) async {
+      final service = FakeKeywordManagementService();
+      await pump(tester, service);
+      await openEdit(tester);
+      expect(
+        typeChip(tester, KeywordType.theme).backgroundColor,
+        AppColors.gray900,
+      );
+      await selectType(tester, KeywordType.situation);
+      await tester.tap(find.text('저장하기'));
+      await tester.pumpAndSettle();
+      expect(service.lastType, KeywordType.situation);
+      expect(service.keywords.first.type, '상황');
+      expect(service.keywords.first.name, '가만히 못 있는 편');
+      expect(service.keywords.first.description, '기존 설명');
+      expect(service.keywords.first.category, '체험/활동');
+    },
+  );
+
+  testWidgets('unknown existing type is not silently replaced with a default', (
+    tester,
+  ) async {
+    final service = FakeKeywordManagementService();
+    service.keywords[0] = const KeywordModel(
+      id: 'keyword-0',
+      name: '유형 없는 키워드',
+    );
+    await pump(tester, service);
+    await tester.tap(find.text('유형 없는 키워드'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('저장하기'));
+    await tester.pumpAndSettle();
+    expect(service.renameCalls, 0);
+    expect(find.text('유형을 선택해주세요.'), findsOneWidget);
+    await selectType(tester, KeywordType.subject);
+    await tester.tap(find.text('저장하기'));
+    await tester.pumpAndSettle();
+    expect(service.renameCalls, 1);
+    expect(service.lastType, KeywordType.subject);
+  });
+
+  testWidgets(
+    'late detail updates the preselected type unless the user has changed it',
+    (tester) async {
+      final service = FakeKeywordManagementService()
+        ..pendingDetail = Completer<KeywordModel>();
+      await pump(tester, service);
+      await openEdit(tester);
+      expect(
+        typeChip(tester, KeywordType.theme).backgroundColor,
+        AppColors.gray900,
+      );
+      service.pendingDetail!.complete(
+        const KeywordModel(id: 'keyword-0', name: '가만히 못 있는 편', type: '상황'),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        typeChip(tester, KeywordType.situation).backgroundColor,
+        AppColors.gray900,
+      );
+      await tester.tap(find.text('저장하기'));
+      await tester.pumpAndSettle();
+      expect(service.lastType, KeywordType.situation);
+    },
+  );
+
   testWidgets(
     'save waits for current detail and preserves a draft typed during loading',
     (tester) async {
@@ -243,6 +706,7 @@ void main() {
       await pump(tester, service);
       await openEdit(tester);
       await tester.enterText(find.byType(TextField), '새 이름');
+      await selectType(tester, KeywordType.subject);
       await tester.tap(find.text('저장하기'));
       await tester.pumpAndSettle();
       expect(service.renameCalls, 0);
@@ -263,6 +727,7 @@ void main() {
       await tester.tap(find.text('저장하기'));
       await tester.pumpAndSettle();
       expect(service.original!.type, '상황');
+      expect(service.lastType, KeywordType.subject);
       expect(service.original!.description, '최신 설명');
       expect(service.original!.category, '새 분류');
       expect(find.text('새 이름'), findsOneWidget);
@@ -337,11 +802,18 @@ void main() {
     await pump(tester, service);
     await openAdd(tester);
     await tester.enterText(find.byType(TextField), '하나만 추가');
+    await selectType(tester, KeywordType.theme);
     await tester.tap(find.text('추가하기'));
     await tester.tap(find.text('추가하기'));
     await tester.pumpAndSettle();
     expect(service.createCalls, 1);
     expect(find.text('처리 중…'), findsOneWidget);
+    await selectType(tester, KeywordType.subject);
+    expect(service.lastType, KeywordType.theme);
+    expect(
+      typeChip(tester, KeywordType.theme).backgroundColor,
+      AppColors.gray900,
+    );
     service.pendingSave!.complete(
       const KeywordModel(id: 'new-one', name: '하나만 추가'),
     );

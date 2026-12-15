@@ -1,13 +1,20 @@
-/// Presentation data for an editor pick, independent of its future API source.
+import 'package:muntum/models/program_model.dart';
+import 'package:muntum/models/curation_model.dart';
+import 'package:muntum/utils/image_url.dart';
+
+/// The editor-pick summary or detail supplied to feed and management screens.
 class EditorPickData {
   /// Creates a pick without requiring a server model or image request.
   const EditorPickData({
     required this.id,
     required this.title,
-    required this.programCount,
-    this.detailTitle,
+    this.programCount,
     this.description = '',
     this.programs = const [],
+    this.imageUrl,
+    this.createdAt,
+    this.updatedAt,
+    this.hasDetails = true,
   });
 
   /// The stable identity used by lists and navigation.
@@ -17,16 +24,44 @@ class EditorPickData {
   final String title;
 
   /// The cover's displayed count, preserved separately from preview rows.
-  final int programCount;
+  final int? programCount;
 
-  /// The detail headline when its design copy differs from the cover.
-  final String? detailTitle;
+  final String? imageUrl;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+  final bool hasDetails;
 
   /// The introduction below the detail cover.
   final String description;
 
   /// The programs supplied for this pick's detail.
   final List<FeedProgramData> programs;
+
+  factory EditorPickData.fromJson(Map<String, dynamic> json) {
+    final rawPrograms = json['programs'] as List?;
+    final programs =
+        rawPrograms
+            ?.whereType<Map>()
+            .map(
+              (item) => FeedProgramData.fromProgram(
+                ProgramModel.fromJson(Map<String, dynamic>.from(item)),
+              ),
+            )
+            .toList() ??
+        const <FeedProgramData>[];
+    return EditorPickData(
+      id: json['id'] as String,
+      title: json['title'] as String? ?? '',
+      description: json['description'] as String? ?? '',
+      imageUrl: normalizeOptionalImageUrl(json['imageUrl']),
+      programCount:
+          (json['programCount'] as num?)?.toInt() ?? rawPrograms?.length,
+      createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
+      updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? ''),
+      programs: programs,
+      hasDetails: json.containsKey('description') && rawPrograms != null,
+    );
+  }
 }
 
 /// The program summary shared by feed notes and editor-pick details.
@@ -36,6 +71,7 @@ class FeedProgramData {
     required this.title,
     required this.venue,
     this.dateText = '',
+    this.source,
   });
 
   /// The displayed program name.
@@ -44,11 +80,21 @@ class FeedProgramData {
   /// The displayed venue name.
   final String venue;
 
-  /// The already-formatted period; no date contract is assumed yet.
+  /// The server program's formatted period.
   final String dateText;
+
+  /// The full API card used for program navigation and authenticated scraps.
+  final ProgramModel? source;
+
+  factory FeedProgramData.fromProgram(ProgramModel program) => FeedProgramData(
+    title: program.title,
+    venue: program.locationName,
+    dateText: program.cardDateText,
+    source: program,
+  );
 }
 
-/// Read-only curator content supplied to the feed card.
+/// A public curation feed response; cards remain read-only.
 class CuratorFeedPostData {
   /// Creates a note without introducing profile, like, or program actions.
   const CuratorFeedPostData({
@@ -60,7 +106,10 @@ class CuratorFeedPostData {
     required this.program,
     required this.likeCount,
     this.isLiked = false,
-    this.photoCount = 0,
+    this.curatorId,
+    this.authorRole,
+    this.profileImageUrl,
+    this.imageUrls = const [],
   });
 
   /// The stable identity used by the feed list.
@@ -81,12 +130,39 @@ class CuratorFeedPostData {
   /// The linked-program appearance; it is not interactive in this preview.
   final FeedProgramData program;
 
-  /// The static displayed number of likes.
+  /// The server's current number of likes.
   final int likeCount;
 
-  /// Whether the design shows a filled heart.
+  /// The authenticated viewer's like state.
   final bool isLiked;
 
-  /// The number of empty photo slots reserved by the design.
-  final int photoCount;
+  final String? curatorId;
+  final String? authorRole;
+  final String? profileImageUrl;
+  final List<String> imageUrls;
+
+  factory CuratorFeedPostData.fromJson(Map<String, dynamic> json) {
+    final program = ProgramModel.fromJson(
+      Map<String, dynamic>.from(json['program'] as Map),
+    );
+    final note = PublicCurationModel.fromJson({
+      ...json,
+      'programId': program.id,
+      'content': json['contentPreview'],
+    });
+    return CuratorFeedPostData(
+      id: note.id,
+      author: note.curatorName,
+      curatorId: note.curatorId,
+      authorRole: note.curatorRole,
+      profileImageUrl: note.curatorImageUrl,
+      dateText: note.createdAt == null ? '' : '작성일 ${note.formattedCreatedAt}',
+      title: note.tagline,
+      body: note.content,
+      program: FeedProgramData.fromProgram(program),
+      likeCount: note.like.count,
+      isLiked: note.like.liked,
+      imageUrls: note.images.map((image) => image.imageUrl).toList(),
+    );
+  }
 }

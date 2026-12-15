@@ -58,8 +58,15 @@ class ApiEndpoints {
   static const myTasteKeywords = '/api/v1/taste/me/keywords';
   static const myTastePrograms = '/api/v1/taste/me';
 
+  static const editorPicks = '/api/v1/editor-picks';
+  static String editorPick(String id) => '$editorPicks/$id';
+  static const managerEditorPicks = '/api/v1/manager/editor-picks';
+  static String managerEditorPick(String id) => '$managerEditorPicks/$id';
+
   static const programs = '/api/v1/programs';
   static const programsHot = '/api/v1/programs/hot';
+  static const programsVibeMateRecommend =
+      '/api/v1/programs/me/vibe-mate-recommend';
   static const programsHotKeywords = '/api/v1/programs/hot-keywords';
   static const programsMostSelectedTastes =
       '/api/v1/programs/most-selected-tastes';

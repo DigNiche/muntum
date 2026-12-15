@@ -3,6 +3,7 @@ import 'package:muntum/api/api_endpoints.dart';
 import 'package:muntum/api/api_response.dart';
 import 'package:muntum/models/program_model.dart';
 import 'package:muntum/models/taste_program_card.dart';
+import 'package:muntum/models/vibe_mate_recommendations.dart';
 import 'package:muntum/stores/auth_state.dart';
 
 enum ProgramSort { latest, startDate, endDate, view }
@@ -194,6 +195,26 @@ class ProgramService {
       (data) => PageResponse.fromJson(data, ProgramModel.fromJson),
     ).data;
     return enrichMissingPeriodDetails(pageResponse);
+  }
+
+  /// Fetches authenticated recommendations without changing the server's order.
+  ///
+  /// Uses only the list endpoint; detail reads can increment program view counts.
+  Future<VibeMateRecommendations> fetchVibeMateRecommendations({
+    int page = 0,
+    int size = 8,
+  }) async {
+    final response = await _client.get(
+      ApiEndpoints.programsVibeMateRecommend,
+      queryParameters: {'page': page, 'size': size},
+      authorized: true,
+    );
+    return ApiResponse.fromJson(
+      response,
+      (data) => VibeMateRecommendations.fromJson(
+        Map<String, dynamic>.from(data as Map),
+      ),
+    ).data;
   }
 
   Future<PageResponse<ProgramModel>> fetchHotKeywordPrograms({

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:muntum/components/layout_skeletons.dart';
+import 'package:muntum/api/api_exception.dart';
+import 'package:muntum/api/api_response.dart';
 import 'package:muntum/constants/colors.dart';
 import 'package:muntum/constants/typography.dart';
 import 'package:muntum/models/program_model.dart';
@@ -13,6 +15,12 @@ Future<ProgramModel?> showEditorPickProgramSearch(
   BuildContext context, {
   required ProgramService service,
   required Set<String> selectedIds,
+  Future<PageResponse<ProgramModel>> Function({
+    String? search,
+    int page,
+    int size,
+  })?
+  loadOptions,
 }) => showModalBottomSheet<ProgramModel>(
   context: context,
   isScrollControlled: true,
@@ -21,8 +29,11 @@ Future<ProgramModel?> showEditorPickProgramSearch(
   shape: RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(top: Radius.circular(12.r)),
   ),
-  builder: (_) =>
-      EditorPickProgramSearchSheet(service: service, selectedIds: selectedIds),
+  builder: (_) => EditorPickProgramSearchSheet(
+    service: service,
+    selectedIds: selectedIds,
+    loadOptions: loadOptions,
+  ),
 );
 
 class EditorPickProgramSearchSheet extends StatefulWidget {
@@ -30,9 +41,16 @@ class EditorPickProgramSearchSheet extends StatefulWidget {
     super.key,
     required this.service,
     this.selectedIds = const {},
+    this.loadOptions,
   });
   final ProgramService service;
   final Set<String> selectedIds;
+  final Future<PageResponse<ProgramModel>> Function({
+    String? search,
+    int page,
+    int size,
+  })?
+  loadOptions;
 
   @override
   State<EditorPickProgramSearchSheet> createState() =>
@@ -109,18 +127,27 @@ class _EditorPickProgramSearchSheetState
     }
     try {
       // Same endpoint, sort and pagination contract as the app's program search.
-      final response = await widget.service.fetchPrograms(
-        search: _query.isEmpty ? null : _query,
-        page: page,
-        size: 20,
-        authorized: true,
-      );
+      final response = widget.loadOptions != null
+          ? await widget.loadOptions!(
+              search: _query.isEmpty ? null : _query,
+              page: page,
+              size: 20,
+            )
+          : await widget.service.fetchPrograms(
+              search: _query.isEmpty ? null : _query,
+              page: page,
+              size: 20,
+              authorized: true,
+            );
       if (!mounted || requestId != _requestId) return;
       setState(() {
         final merged = <String, ProgramModel>{
           for (final item in _programs) item.id: item,
           for (final item in response.content)
-            if (!widget.selectedIds.contains(item.id)) item.id: item,
+            if (!widget.selectedIds.contains(item.id) &&
+                item.status != 'HIDDEN' &&
+                item.status != 'DELETED')
+              item.id: item,
         };
         _programs
           ..clear()
@@ -128,9 +155,13 @@ class _EditorPickProgramSearchSheetState
         _page = response.page + 1;
         _hasMore = response.hasMore;
       });
-    } catch (_) {
+    } catch (error) {
       if (mounted && requestId == _requestId) {
-        setState(() => _error = '프로그램을 불러오지 못했어요.');
+        setState(
+          () => _error = error is ApiException
+              ? error.message
+              : '프로그램을 불러오지 못했어요.',
+        );
       }
     } finally {
       if (mounted && requestId == _requestId) {

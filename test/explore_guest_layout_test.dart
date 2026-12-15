@@ -12,6 +12,7 @@ import 'package:muntum/api/api_response.dart';
 import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/constants/app_theme.dart';
 import 'package:muntum/models/program_model.dart';
+import 'package:muntum/models/vibe_mate_recommendations.dart';
 import 'package:muntum/screens/home/components/explore_taste_section.dart';
 import 'package:muntum/screens/home/components/guest_taste_teaser.dart';
 import 'package:muntum/screens/home/explore_screen.dart';
@@ -21,6 +22,12 @@ import 'package:muntum/services/program_service.dart';
 import 'package:muntum/stores/auth_state.dart';
 
 class _Programs extends ProgramService {
+  @override
+  Future<VibeMateRecommendations> fetchVibeMateRecommendations({
+    int page = 0,
+    int size = 8,
+  }) async => VibeMateRecommendations(programs: empty);
+
   Completer<void>? ready;
   final empty = PageResponse<ProgramModel>.fromList([]);
   @override

@@ -8,6 +8,9 @@ import 'package:muntum/api/api_client.dart';
 import 'package:muntum/api/api_endpoints.dart';
 import 'package:muntum/api/api_exception.dart';
 import 'package:muntum/api/token_store.dart';
+import 'package:muntum/models/keyword_type.dart';
+import 'package:muntum/models/keyword_model.dart';
+import 'package:muntum/services/keyword_service.dart';
 import 'package:muntum/services/user_service.dart';
 import 'package:muntum/services/apple_auth_service.dart';
 import 'package:sign_in_with_apple_platform_interface/sign_in_with_apple_platform_interface.dart';
@@ -22,6 +25,102 @@ void main() {
       refreshToken: 'old-refresh',
     );
   });
+
+  test(
+    'keyword creation preserves the raw response message in ApiException',
+    () async {
+      const message = '유효하지 않은 키워드 타입입니다';
+      final transport = _Transport(
+        (_) async => _Response(400, {
+          'status': 400,
+          'error': 'K003',
+          'message': message,
+        }),
+      );
+      final service = KeywordService(client: ApiClient(httpClient: transport));
+
+      await expectLater(
+        service.createManagementKeyword('테스트키워드', type: KeywordType.theme),
+        throwsA(
+          isA<ApiException>()
+              .having((error) => error.message, 'message', message)
+              .having((error) => error.code, 'code', 'K003')
+              .having((error) => error.statusCode, 'statusCode', 400),
+        ),
+      );
+      expect(transport.requests, hasLength(1));
+      expect(transport.requests.single.uri.path, ApiEndpoints.registerKeyword);
+    },
+  );
+
+  for (final type in KeywordType.values) {
+    test(
+      'keyword POST serializes ${type.apiValue} and parses HTTP 201 through ApiClient',
+      () async {
+        final transport = _Transport((request) async {
+          final body =
+              jsonDecode(utf8.decode(request.bytes)) as Map<String, dynamic>;
+          expect(body, {'name': '선택한 키워드', 'type': type.apiValue});
+          expect(request.headers.values['Authorization'], 'Bearer old-access');
+          expect(
+            request.headers.values['Content-Type'],
+            'application/json; charset=utf-8',
+          );
+          return _Response(201, {
+            'message': '새로운 키워드가 등록되었습니다.',
+            'data': {'id': 'fixture-id', ...body, 'categories': ''},
+          });
+        });
+        final keyword = await KeywordService(
+          client: ApiClient(httpClient: transport),
+        ).createManagementKeyword('  선택한 키워드  ', type: type);
+        expect(keyword.name, '선택한 키워드');
+        expect(keyword.type, type.apiValue);
+        expect(transport.requests.single.method, 'POST');
+        expect(
+          transport.requests.single.uri.path,
+          ApiEndpoints.registerKeyword,
+        );
+      },
+    );
+  }
+
+  test(
+    'keyword PUT serializes the new type and preserves description and categories',
+    () async {
+      final transport = _Transport((request) async {
+        final body =
+            jsonDecode(utf8.decode(request.bytes)) as Map<String, dynamic>;
+        expect(body, {
+          'name': '수정한 이름',
+          'type': '상황',
+          'description': '유지할 설명',
+          'categories': '교육, 몰입/감상',
+        });
+        return _Response(200, {
+          'message': '키워드가 수정되었습니다.',
+          'data': {'id': 'fixture-id', ...body},
+        });
+      });
+      final keyword =
+          await KeywordService(
+            client: ApiClient(httpClient: transport),
+          ).renameManagementKeyword(
+            const KeywordModel(
+              id: 'fixture-id',
+              name: '기존 이름',
+              type: '테마',
+              description: '유지할 설명',
+              category: '교육, 몰입/감상',
+            ),
+            '수정한 이름',
+            type: KeywordType.situation,
+          );
+      expect(keyword.type, '상황');
+      expect(transport.requests.single.method, 'PUT');
+      expect(transport.requests.single.uri.path, '/api/v1/keywords/fixture-id');
+    },
+  );
 
   test(
     'all withdrawal methods send only their documented proof using MUNTUM bearer, and accept message-only 200',

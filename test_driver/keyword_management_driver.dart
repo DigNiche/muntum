@@ -3,7 +3,7 @@ import 'package:integration_test/integration_test_driver_extended.dart';
 
 Future<void> main() => integrationDriver(
   onScreenshot: (name, bytes, [args]) async {
-    final directory = Directory('build/keyword_android_screenshots');
+    final directory = Directory('build/keyword_management_screenshots');
     await directory.create(recursive: true);
     await File('${directory.path}/$name.png').writeAsBytes(bytes);
     return true;

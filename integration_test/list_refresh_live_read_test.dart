@@ -8,12 +8,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:muntum/api/api_client.dart';
 import 'package:muntum/api/api_config.dart';
 import 'package:muntum/components/app_refresh_indicator.dart';
+import 'package:muntum/components/cards/horizontal.dart';
+import 'package:muntum/components/content_skeleton.dart';
 import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/constants/app_scroll_behavior.dart';
 import 'package:muntum/constants/app_theme.dart';
 import 'package:muntum/constants/colors.dart';
 import 'package:muntum/models/program_model.dart';
 import 'package:muntum/screens/home/see_more_screen.dart';
+import 'package:muntum/screens/mypage/common/announcement_screen.dart';
 import 'package:muntum/screens/mypage/manager/announcement_manage_screen.dart';
 import 'package:muntum/screens/mypage/manager/curation_manage_screen.dart';
 import 'package:muntum/screens/mypage/manager/keyword_manage_screen.dart';
@@ -83,6 +86,7 @@ class _ReadOnlyClient implements HttpClient {
   static const paths = {
     '/api/v1/keywords',
     '/api/v1/announcements/manager',
+    '/api/v1/announcements',
     '/api/v1/manager/curations',
     '/api/v1/admin/users',
     '/api/v1/programs/hot-keywords',
@@ -109,7 +113,9 @@ class _ReadOnlyClient implements HttpClient {
     ledger.paths.add(url.path);
     final request = await delegate.openUrl(method, url);
     request.followRedirects = false;
-    request.headers.set('Authorization', 'Bearer $token');
+    if (token.isNotEmpty) {
+      request.headers.set('Authorization', 'Bearer $token');
+    }
     return _HeldResponseRequest(request, ledger);
   }
 
@@ -141,17 +147,24 @@ class _HeldResponseRequest implements HttpClientRequest {
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   const enabled = bool.fromEnvironment('REFRESH_LIVE_READ');
+  const publicOnly = bool.fromEnvironment('REFRESH_LIVE_PUBLIC_ONLY');
   const port = int.fromEnvironment('REFRESH_LIVE_BRIDGE_PORT');
   const path = String.fromEnvironment('REFRESH_LIVE_BRIDGE_PATH');
   final pages = <String, Widget Function(ApiClient)>{
-    'keywords': (client) =>
-        KeywordManageScreen(service: KeywordService(client: client)),
-    'notices': (client) =>
-        AnnouncementManageScreen(service: AnnouncementService(client: client)),
-    'curations': (client) =>
-        CurationManageScreen(service: AdminCurationService(client: client)),
-    'users': (client) =>
-        UserManageScreen(service: AdminUserService(client: client)),
+    if (!publicOnly)
+      'keywords': (client) =>
+          KeywordManageScreen(service: KeywordService(client: client)),
+    'notices': (client) => publicOnly
+        ? AnnouncementScreen(service: AnnouncementService(client: client))
+        : AnnouncementManageScreen(
+            service: AnnouncementService(client: client),
+          ),
+    if (!publicOnly)
+      'curations': (client) =>
+          CurationManageScreen(service: AdminCurationService(client: client)),
+    if (!publicOnly)
+      'users': (client) =>
+          UserManageScreen(service: AdminUserService(client: client)),
     'programs': (client) => SeeMoreScreen(
       type: SeeMoreType.allPrograms,
       initialFilter: Filter.exhibition,
@@ -164,28 +177,29 @@ void main() {
       tester,
     ) async {
       final transport = HttpClient();
-      final bridgeRequest = await transport.getUrl(
-        Uri.http('127.0.0.1:$port', '/$path'),
-      );
-      final bridgeResponse = await bridgeRequest.close();
-      expect(bridgeResponse.statusCode, 200);
-      final session =
-          jsonDecode(await utf8.decodeStream(bridgeResponse)) as Map;
-      expect(session['role'], 'MANAGER');
+      String accessToken = '';
+      if (!publicOnly) {
+        final bridgeRequest = await transport.getUrl(
+          Uri.http('127.0.0.1:$port', '/$path'),
+        );
+        final bridgeResponse = await bridgeRequest.close();
+        expect(bridgeResponse.statusCode, 200);
+        final session =
+            jsonDecode(await utf8.decodeStream(bridgeResponse)) as Map;
+        expect(session['role'], 'MANAGER');
+        accessToken = session['accessToken'] as String;
+      }
       final ledger = _ReadLedger();
       final previousOverrides = HttpOverrides.current;
       HttpOverrides.global = _GetOnlyOverrides(ledger);
       addTearDown(() => HttpOverrides.global = previousOverrides);
-      final readOnly = _ReadOnlyClient(
-        transport,
-        session['accessToken'] as String,
-        ledger,
-      );
+      final readOnly = _ReadOnlyClient(transport, accessToken, ledger);
       final client = ApiClient(httpClient: readOnly);
-      AuthState.instance.replace(
-        accessToken: session['accessToken'] as String,
-        role: 'MANAGER',
-      );
+      if (publicOnly) {
+        AuthState.instance.clear();
+      } else {
+        AuthState.instance.replace(accessToken: accessToken, role: 'MANAGER');
+      }
       addTearDown(() {
         readOnly.close(force: true);
         AuthState.instance.clear();
@@ -216,7 +230,11 @@ void main() {
       await waitFor(
         () =>
             find.byType(AppRefreshIndicator).evaluate().isNotEmpty &&
-            ledger.responses.isNotEmpty,
+            ledger.responses.isNotEmpty &&
+            find.byType(ListLayoutSkeleton).evaluate().isEmpty &&
+            find.byType(ProgramListSkeleton).evaluate().isEmpty &&
+            (page.key != 'programs' ||
+                find.byType(HorizontalCard).evaluate().isNotEmpty),
       );
       await tester.pumpAndSettle();
       List<String> visibleText() => find
@@ -226,6 +244,7 @@ void main() {
           .whereType<String>()
           .toList();
       final before = visibleText();
+      final cardsBefore = find.byType(HorizontalCard).evaluate().length;
       final readsBefore = ledger.responses.length;
       final listState = tester.state<ScrollableState>(
         find
@@ -255,13 +274,15 @@ void main() {
       expect(visibleText(), before);
       expect(listState.position.pixels, closeTo(pixels, 0.1));
       expect(find.byType(ListLayoutSkeleton), findsNothing);
+      expect(find.byType(ProgramListSkeleton), findsNothing);
+      expect(find.byType(HorizontalCard).evaluate().length, cardsBefore);
       final spinner = tester.widget<RefreshProgressIndicator>(
         find.byType(RefreshProgressIndicator).first,
       );
       expect(spinner.valueColor!.value, AppColors.gray900);
       expect(spinner.backgroundColor, AppColors.white);
-      if (page.key == 'keywords' || page.key == 'curations') {
-        await binding.convertFlutterSurfaceToImage();
+      if (publicOnly || page.key == 'keywords' || page.key == 'curations') {
+        if (Platform.isAndroid) await binding.convertFlutterSurfaceToImage();
         await tester.pump();
         await binding.takeScreenshot('live-refresh-${page.key}-pending');
       }
