@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:dotted_decoration/dotted_decoration.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show setEquals;
+import 'package:muntum/api/api_exception.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image_picker/image_picker.dart';
@@ -30,6 +32,7 @@ class ProgramEditScreen extends StatefulWidget {
     this.approvalCuration,
     this.adminCurationService,
     this.programService,
+    this.keywordService,
   });
 
   final ProgramModel? program;
@@ -37,6 +40,7 @@ class ProgramEditScreen extends StatefulWidget {
   final AdminCurationModel? approvalCuration;
   final AdminCurationService? adminCurationService;
   final ProgramService? programService;
+  final KeywordService? keywordService;
 
   @override
   State<ProgramEditScreen> createState() => _ProgramEditScreenState();
@@ -63,6 +67,8 @@ class _ProgramEditScreenState extends State<ProgramEditScreen> {
   late final TextEditingController _urlController;
   late final TextEditingController _reservationUrlController;
   late final TextEditingController _keywordsController;
+  late final Set<String> _originalKeywords;
+  late List<String> _keywordNames;
 
   late ProgramType _programType;
   late ProgramReservationType _reservationType;
@@ -142,9 +148,15 @@ class _ProgramEditScreenState extends State<ProgramEditScreen> {
     _reservationUrlController = TextEditingController(
       text: program?.reservationUrl ?? '',
     );
-    _keywordsController = TextEditingController(
-      text: program?.keywords.take(3).join(', ') ?? '',
-    );
+    final keywords = program != null && program.keywordModels.isNotEmpty
+        ? program.keywordModels.where((k) => k.active).map((k) => k.name)
+        : program?.keywords ?? const <String>[];
+    _originalKeywords = keywords
+        .map((k) => k.trim())
+        .where((k) => k.isNotEmpty)
+        .toSet();
+    _keywordNames = _originalKeywords.toList();
+    _keywordsController = TextEditingController(text: _keywordNames.join(', '));
     _programType = program?.programType ?? ProgramType.exhibition;
     _reservationType =
         program?.reservationType ?? ProgramReservationType.freeEntry;
@@ -308,7 +320,14 @@ class _ProgramEditScreenState extends State<ProgramEditScreen> {
       }
       Navigator.pop(context, true);
     } catch (error) {
-      if (mounted) showAppToast(context, '$error');
+      if (mounted) {
+        final missingKeywords = error is ApiException && error.code == 'P006';
+        showAppToast(
+          context,
+          missingKeywords ? '키워드를 하나 이상 선택해 주세요.' : '$error',
+          isError: true,
+        );
+      }
     } finally {
       for (final file in temporaryFiles) {
         try {
@@ -320,6 +339,8 @@ class _ProgramEditScreenState extends State<ProgramEditScreen> {
   }
 
   String? _validationMessage() {
+    if (_keywordNames.isEmpty) return '키워드를 선택해주세요.';
+    if (_keywordNames.length > 3) return '키워드는 최대 3개까지 입력해주세요.';
     if (_isCurationApproval) {
       if (_titleController.text.trim().isEmpty) return '프로그램명을 입력해주세요.';
       if (_titleController.text.trim().length > 100) {
@@ -351,7 +372,6 @@ class _ProgramEditScreenState extends State<ProgramEditScreen> {
       if (_activeReservationUrl.length > 500) {
         return '예약 링크는 500자 이내로 입력해주세요.';
       }
-      if (_keywordNames.length > 3) return '키워드는 최대 3개까지 입력해주세요.';
       return null;
     }
     if (_titleController.text.trim().isEmpty) return '프로그램명을 입력해주세요.';
@@ -376,9 +396,6 @@ class _ProgramEditScreenState extends State<ProgramEditScreen> {
       return '예약 링크는 500자 이내로 입력해주세요.';
     }
     if (_priceController.text.trim().isEmpty) return '가격을 입력해주세요.';
-    final keywords = _keywordNames;
-    if (keywords.isEmpty) return '키워드를 선택해주세요.';
-    if (keywords.length > 3) return '키워드는 최대 3개까지 입력해주세요.';
     return null;
   }
 
@@ -401,13 +418,6 @@ class _ProgramEditScreenState extends State<ProgramEditScreen> {
     final fallback = firstLine.isEmpty ? description : firstLine;
     return fallback.length > 255 ? fallback.substring(0, 255) : fallback;
   }
-
-  List<String> get _keywordNames => _keywordsController.text
-      .split(',')
-      .map((keyword) => keyword.trim())
-      .where((keyword) => keyword.isNotEmpty)
-      .toSet()
-      .toList();
 
   String get _activeReservationUrl => _reservationType.allowsReservationUrl
       ? _reservationUrlController.text.trim()
@@ -441,7 +451,8 @@ class _ProgramEditScreenState extends State<ProgramEditScreen> {
       'operatingPeriodMeta': endDate == null ? startDate : '',
       'operatingHoursMeta': widget.program?.operatingHoursMeta ?? '',
       'inquiryContact': _contactController.text.trim(),
-      'keywordNames': _keywordNames,
+      if (_isCreating || !setEquals(_originalKeywords, _keywordNames.toSet()))
+        'keywordNames': _keywordNames,
     };
     return request;
   }
@@ -588,10 +599,16 @@ class _ProgramEditScreenState extends State<ProgramEditScreen> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(12.r)),
       ),
-      builder: (_) => _KeywordPickerSheet(selected: _keywordNames),
+      builder: (_) => _KeywordPickerSheet(
+        selected: _keywordNames,
+        service: widget.keywordService ?? KeywordService(),
+      ),
     );
     if (!mounted || selected == null) return;
-    setState(() => _keywordsController.text = selected.join(', '));
+    setState(() {
+      _keywordNames = selected;
+      _keywordsController.text = selected.join(', ');
+    });
   }
 
   Future<void> _showOperatingHoursGuide() async {
@@ -890,7 +907,7 @@ class _ProgramEditScreenState extends State<ProgramEditScreen> {
         showAppToast(context, '프로그램명과 소개글을 입력해주세요.', isError: true);
         return;
       }
-      if (!_isCurationApproval && _keywordNames.isEmpty) {
+      if (_keywordNames.isEmpty) {
         showAppToast(context, '키워드를 선택해주세요.', isError: true);
         return;
       }
@@ -1621,7 +1638,9 @@ class _SelectionChip extends StatelessWidget {
 }
 
 class _KeywordPickerSheet extends StatefulWidget {
-  const _KeywordPickerSheet({required this.selected});
+  const _KeywordPickerSheet({required this.selected, required this.service});
+
+  final KeywordService service;
 
   final List<String> selected;
 
@@ -1641,7 +1660,7 @@ class _KeywordPickerSheetState extends State<_KeywordPickerSheet> {
   bool _limitToastVisible = false;
 
   Future<List<String>> _loadKeywords() async {
-    final keywords = (await KeywordService().fetchManagementKeywords()).content;
+    final keywords = await widget.service.fetchAllManagementKeywords();
     final names = keywords
         .where((keyword) => keyword.active && keyword.name.trim().isNotEmpty)
         .map((keyword) => keyword.name.trim())

@@ -12,6 +12,8 @@ import 'package:muntum/screens/mypage/manager/program_edit_screen.dart';
 import 'package:muntum/services/admin_curation_service.dart';
 import 'package:muntum/services/program_service.dart';
 
+import 'support/keyword_management_fake.dart';
+
 void main() {
   testWidgets('manager can open a pending curation and inspect its details', (
     tester,
@@ -54,6 +56,7 @@ void main() {
         builder: (_, _) => MaterialApp(
           home: ProgramEditScreen(
             approvalCuration: service.item,
+            keywordService: FakeKeywordManagementService(),
             adminCurationService: service,
             initialReport: ReportModel(
               id: 'report',
@@ -70,6 +73,17 @@ void main() {
 
     expect(find.text('큐레이션'), findsOneWidget);
     await tester.tap(find.text('작성하기').first);
+    await tester.pumpAndSettle();
+    final keywordField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField && widget.decoration?.hintText == '키워드를 선택해주세요.',
+    );
+    await tester.ensureVisible(keywordField);
+    await tester.tap(keywordField);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('가만히 못 있는 편'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('(1/3) 완료'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('작성완료'));
     await tester.pumpAndSettle();
@@ -129,6 +143,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(service.approvalCalls, 1);
+    expect(service.lastProgram?['keywordNames'], ['가만히 못 있는 편']);
     expect(service.lastProgram?['description'], '소개글');
     expect(service.lastProgram?['operatingHours'], '월-목 11:00~20:00');
     expect(service.lastProgram?['operatingPeriodMeta'], '2026.10.05');

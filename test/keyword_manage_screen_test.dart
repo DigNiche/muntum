@@ -772,6 +772,54 @@ void main() {
     },
   );
 
+  for (final count in [1, 4, 0]) {
+    testWidgets(
+      '409 K004 shows a temporary toast and keeps the keyword ($count)',
+      (tester) async {
+        final service = FakeKeywordManagementService()
+          ..mutationError = ApiException(
+            statusCode: 409,
+            code: 'K004',
+            message: '삭제 불가',
+            body: count == 0
+                ? null
+                : {
+                    'data': {
+                      'programCount': count,
+                      'programs': List.generate(
+                        count,
+                        (i) => {'title': i == 0 ? '겸재 정선' : '전시 $i'},
+                      ),
+                    },
+                  },
+          );
+        await pump(tester, service);
+        await openEdit(tester);
+        await tester.tap(find.byTooltip('키워드 삭제'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('삭제').last);
+        await tester.pumpAndSettle();
+        final target = switch (count) {
+          1 => '‘겸재 정선’ 프로그램',
+          4 => '‘겸재 정선’ 외 3개 프로그램',
+          _ => '연결된 프로그램',
+        };
+        expect(find.text('$target에\n다른 키워드를 추가한 후 삭제해 주세요.'), findsOneWidget);
+        expect(
+          tester.widget<AppToastContent>(find.byType(AppToastContent)).isError,
+          isTrue,
+        );
+        expect(service.deleteCalls, 1);
+        expect(service.keywords, hasLength(3));
+        expect(find.byType(KeywordEditSheet), findsOneWidget);
+        if (count > 0) await capture(tester, 'blocked-$count');
+        await tester.pump(const Duration(seconds: 4));
+        expect(find.byType(AppToastContent), findsNothing);
+        expect(find.byTooltip('키워드 삭제'), findsOneWidget);
+      },
+    );
+  }
+
   testWidgets(
     'in-use deletion error never removes the record or shows a success toast',
     (tester) async {

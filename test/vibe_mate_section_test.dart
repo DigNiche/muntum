@@ -93,6 +93,30 @@ void main() {
     });
   }
 
+  testWidgets('one keyword keeps every recommendation and opens the editor', (
+    tester,
+  ) async {
+    UserPreferenceStore.instance.updateKeywords(['사진맛집']);
+    final api = VibeMateReadFixture()..programCount = 2;
+    await show(
+      tester,
+      SingleChildScrollView(
+        child: VibeMateSection(
+          service: ProgramService(client: api),
+          isActive: true,
+          keywordEditorBuilder: (_) => const Scaffold(body: Text('키워드 편집')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('추천 프로그램 1'), const Offset(-390, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('추천 프로그램 2').hitTestable(), findsOneWidget);
+    await tester.tap(find.textContaining('더 많은 추천'));
+    await tester.pumpAndSettle();
+    expect(find.text('키워드 편집'), findsOneWidget);
+  });
+
   for (final count in [0, 1, 2]) {
     for (final width in [320.0, 390.0, 430.0]) {
       testWidgets(
@@ -103,13 +127,21 @@ void main() {
           await tester.pumpAndSettle();
           expect(
             find.byType(VibeMateKeywordPrompt),
-            count < 2 ? findsOneWidget : findsNothing,
+            count == 0 ? findsOneWidget : findsNothing,
           );
           expect(
             find.byType(TwoRowHorizontalCardCarousel),
             count < 2 ? findsNothing : findsOneWidget,
           );
-          if (count < 2) {
+          expect(
+            find.byType(VibeMateKeywordBanner),
+            count == 1 ? findsOneWidget : findsNothing,
+          );
+          if (count == 1) {
+            expect(find.text('추천 프로그램 1'), findsOneWidget);
+            expect(find.textContaining('더 많은 추천'), findsOneWidget);
+          }
+          if (count == 0) {
             expect(find.text('아직 취향이 비슷한 사용자를 찾지 못했어요'), findsOneWidget);
             expect(find.text('취향 키워드 추가하기'), findsOneWidget);
             expect(

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
+import 'package:muntum/components/cards/map_horizontal_card.dart';
 import 'package:muntum/components/layout_skeletons.dart';
 import 'package:muntum/models/vibe_mate_recommendations.dart';
 import 'package:muntum/screens/home/components/section_header.dart';
@@ -145,9 +146,35 @@ class VibeMateSectionState extends State<VibeMateSection> {
           wrapTitle: true,
         ),
         SizedBox(height: 8.h),
-        if (data != null && data.programs.content.length < 2)
+        if (data != null && data.programs.content.isEmpty)
           VibeMateKeywordPrompt(onAddKeywords: _openKeywordEditor)
-        else if (data != null)
+        else if (data != null &&
+            (data.programs.content.length == 1 ||
+                UserPreferenceStore.instance.selectedKeywords.length == 1)) ...[
+          LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final program in data.programs.content)
+                    SizedBox(
+                      width: constraints.maxWidth,
+                      child: Padding(
+                        padding: EdgeInsets.only(left: 20.w, right: 40.w),
+                        child: MapHorizontalCard(
+                          program: program,
+                          entrySource: 'explore_vibe_mate',
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          SizedBox(height: 20.h),
+          VibeMateKeywordBanner(onAddKeywords: _openKeywordEditor),
+        ] else if (data != null)
           TwoRowHorizontalCardCarousel(
             programs: data.programs.content,
             entrySource: 'explore_vibe_mate',

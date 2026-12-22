@@ -95,7 +95,8 @@ void main() {
       (await sectionKey.currentState!.prepareRefresh())();
       await tester.pumpAndSettle();
       expect(find.byType(TwoRowHorizontalCardCarousel), findsNothing);
-      expect(find.text('취향 키워드 추가하기'), findsOneWidget);
+      expect(find.text('추천 프로그램 1'), findsOneWidget);
+      expect(find.textContaining('더 많은 추천'), findsOneWidget);
       await capture(tester, '04-vibe-one-keyword-prompt');
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));

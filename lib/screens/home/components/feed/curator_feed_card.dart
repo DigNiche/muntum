@@ -1,5 +1,6 @@
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+import 'package:muntum/components/curation_like_bar.dart';
+import 'package:muntum/services/curation_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:muntum/constants/colors.dart';
 import 'package:muntum/constants/typography.dart';
@@ -8,18 +9,20 @@ import 'package:muntum/components/profile_avatar.dart';
 import 'package:muntum/screens/home/components/feed/feed_photo_strip.dart';
 import 'package:muntum/screens/home/components/feed/feed_program_tile.dart';
 
-/// Public API content in the existing read-only curator-note layout.
+/// Public API content in the interactive curator-note layout.
 class CuratorFeedCard extends StatelessWidget {
   /// Creates a card from supplied data rather than calling a service.
   const CuratorFeedCard({
     super.key,
     required this.post,
+    required this.service,
     this.onNoteTap,
     this.onProgramTap,
   });
 
   /// The server's text, author, images and viewer like state.
   final CuratorFeedPostData post;
+  final CurationService service;
   final VoidCallback? onNoteTap;
   final VoidCallback? onProgramTap;
 
@@ -28,7 +31,7 @@ class CuratorFeedCard extends StatelessWidget {
     behavior: HitTestBehavior.opaque,
     onTap: onNoteTap,
     child: Padding(
-      padding: EdgeInsets.fromLTRB(20.w, 28.h, 20.w, 24.h),
+      padding: EdgeInsets.fromLTRB(20.w, 28.h, 20.w, 9.h),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -82,29 +85,16 @@ class CuratorFeedCard extends StatelessWidget {
             compact: true,
             onTap: onProgramTap,
           ),
-          SizedBox(height: 12.h),
-          Row(
+          CurationLikeBar(
             key: ValueKey('${post.id}-likes'),
-            children: [
-              SvgPicture.asset(
-                post.isLiked
-                    ? 'assets/icons/heart_filled.svg'
-                    : 'assets/icons/heart_unfilled.svg',
-                width: 18.r,
-                height: 18.r,
-                colorFilter: ColorFilter.mode(
-                  post.isLiked ? AppColors.error : AppColors.gray500,
-                  BlendMode.srcIn,
-                ),
-              ),
-              SizedBox(width: 6.w),
-              Text(
-                '${post.likeCount}',
-                style: AppTypography.caption1.copyWith(
-                  color: AppColors.gray500,
-                ),
-              ),
-            ],
+            inline: true,
+            curationId: post.id,
+            initialLike: post.source.like,
+            service: service,
+            reload: () async => (await service.fetchProgramCurationDetail(
+              post.source.programId,
+              post.id,
+            )).like,
           ),
         ],
       ),

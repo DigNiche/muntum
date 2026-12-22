@@ -9,7 +9,7 @@ import 'package:muntum/services/curation_service.dart';
 import 'package:muntum/stores/auth_state.dart';
 import 'package:muntum/utils/app_toast.dart';
 
-/// A fixed-footer like control; place outside the page's scrolling content.
+/// Shared curation like control for detail footers and feed cards.
 class CurationLikeBar extends StatefulWidget {
   /// Creates a footer from a query response, with optional read-only display.
   const CurationLikeBar({
@@ -19,6 +19,7 @@ class CurationLikeBar extends StatefulWidget {
     required this.service,
     required this.reload,
     this.available = true,
+    this.inline = false,
   });
 
   /// The curation being liked.
@@ -36,13 +37,17 @@ class CurationLikeBar extends StatefulWidget {
   /// Whether the query succeeded and the curation is publicly accessible.
   final bool available;
 
+  /// Uses the compact feed layout without a footer or safe area.
+  final bool inline;
+
   @override
   State<CurationLikeBar> createState() => _CurationLikeBarState();
 }
 
 class _CurationLikeBarState extends State<CurationLikeBar> {
   late CurationLikeModel _like = widget.initialLike;
-  bool _busy = false;
+  bool? _pendingLike;
+  bool get _busy => _pendingLike != null;
   bool _unavailable = false;
 
   @override
@@ -56,17 +61,24 @@ class _CurationLikeBarState extends State<CurationLikeBar> {
   }
 
   Future<void> _submit() async {
-    if (_busy || _unavailable || !widget.available) return;
+    if (_busy) return;
+    if (_unavailable || !widget.available) {
+      showAppToast(context, '현재 이 큐레이션에는 좋아요를 누를 수 없어요.');
+      return;
+    }
     final auth = AuthState.instance;
     if (!auth.isLoggedIn) {
       showAppToast(context, '로그인 후 좋아요를 누를 수 있어요.');
       return;
     }
-    if (auth.isAdmin) return;
+    if (auth.isAdmin) {
+      showAppToast(context, '관리자는 좋아요를 누를 수 없어요.');
+      return;
+    }
     // Token refresh keeps the viewer; switching accounts must discard old results.
     final viewerId = auth.userId;
     final desiredLike = !_like.liked;
-    setState(() => _busy = true);
+    setState(() => _pendingLike = desiredLike);
     try {
       CurationLikeModel result;
       try {
@@ -115,7 +127,7 @@ class _CurationLikeBarState extends State<CurationLikeBar> {
         showAppToast(context, '좋아요를 변경하지 못했어요. 다시 시도해주세요.', isError: true);
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _pendingLike = null);
     }
   }
 
@@ -124,8 +136,57 @@ class _CurationLikeBarState extends State<CurationLikeBar> {
     animation: AuthState.instance,
     builder: (context, _) {
       final isAdmin = AuthState.instance.isAdmin;
-      final liked = AuthState.instance.isLoggedIn && !isAdmin && _like.liked;
+      final selected = widget.inline
+          ? _pendingLike ?? _like.liked
+          : _like.liked;
+      final liked = AuthState.instance.isLoggedIn && !isAdmin && selected;
+      final count = selected == _like.liked
+          ? _like.count
+          : selected
+          ? _like.count + 1
+          : (_like.count - 1).clamp(0, _like.count);
       final enabled = widget.available && !_busy && !_unavailable && !isAdmin;
+      final button = Semantics(
+        button: true,
+        enabled: enabled || (widget.inline && !_busy),
+        toggled: liked,
+        label: '큐레이션 좋아요',
+        child: GestureDetector(
+          key: const ValueKey('curation-like-button'),
+          behavior: HitTestBehavior.opaque,
+          onTap: enabled || widget.inline ? _submit : null,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: 48.w, minHeight: 48.h),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SvgPicture.asset(
+                  'assets/icons/heart_${liked ? 'filled' : 'unfilled'}.svg',
+                  colorFilter: widget.inline
+                      ? ColorFilter.mode(
+                          liked ? AppColors.error : AppColors.gray500,
+                          BlendMode.srcIn,
+                        )
+                      : null,
+                  width: widget.inline ? 18.r : 24.r,
+                  height: widget.inline ? 18.r : 24.r,
+                ),
+                SizedBox(width: widget.inline ? 6.w : 8.w),
+                Text(
+                  '$count',
+                  key: const ValueKey('curation-like-count'),
+                  style:
+                      (widget.inline
+                              ? AppTypography.caption1
+                              : AppTypography.headline3)
+                          .copyWith(color: AppColors.gray500),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (widget.inline) return button;
       return Container(
         key: const ValueKey('curation-like-bar'),
         decoration: const BoxDecoration(
@@ -141,38 +202,7 @@ class _CurationLikeBarState extends State<CurationLikeBar> {
               alignment: Alignment.centerLeft,
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: 20.w),
-                child: Semantics(
-                  button: true,
-                  enabled: enabled,
-                  toggled: liked,
-                  label: '큐레이션 좋아요',
-                  child: GestureDetector(
-                    key: const ValueKey('curation-like-button'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: enabled ? _submit : null,
-                    child: SizedBox(
-                      height: 48.h,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SvgPicture.asset(
-                            'assets/icons/heart_${liked ? 'filled' : 'unfilled'}.svg',
-                            width: 24.r,
-                            height: 24.r,
-                          ),
-                          SizedBox(width: 8.w),
-                          Text(
-                            '${_like.count}',
-                            key: const ValueKey('curation-like-count'),
-                            style: AppTypography.headline3.copyWith(
-                              color: AppColors.gray500,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+                child: button,
               ),
             ),
           ),
