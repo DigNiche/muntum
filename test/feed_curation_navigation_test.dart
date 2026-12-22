@@ -85,6 +85,66 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('manager sees why the feed heart is unavailable', (tester) async {
+    AuthState.instance.replace(accessToken: 'token', role: 'MANAGER');
+    final api = _NavigationApi();
+    await show(tester, api);
+    await tester.tap(find.byKey(const ValueKey('note-1-likes')));
+    await tester.pumpAndSettle();
+    expect(find.text('관리자는 좋아요를 누를 수 없어요.'), findsOneWidget);
+    expect(api.mutations, isEmpty);
+    expect(api.detailCalls, isEmpty);
+  });
+
+  testWidgets('feed heart updates immediately and rolls back on failure', (
+    tester,
+  ) async {
+    AuthState.instance.replace(accessToken: 'token', role: 'AUDIENCE');
+    final api = _NavigationApi()..pendingLike = Completer<void>();
+    await show(tester, api);
+    final heart = find.byKey(const ValueKey('note-1-likes'));
+    await tester.tap(find.descendant(of: heart, matching: find.text('1')));
+    await tester.pump();
+    expect(
+      find.descendant(of: heart, matching: find.text('2')),
+      findsOneWidget,
+    );
+    await tester.tap(heart);
+    await tester.pump();
+    expect(api.mutations, hasLength(1));
+    api.pendingLike!.completeError(Exception('offline'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: heart, matching: find.text('1')),
+      findsOneWidget,
+    );
+    expect(api.detailCalls, isEmpty);
+  });
+
+  testWidgets('feed heart likes and unlikes without opening the note', (
+    tester,
+  ) async {
+    AuthState.instance.replace(accessToken: 'test-token', role: 'AUDIENCE');
+    final api = _NavigationApi();
+    await show(tester, api);
+    final heart = find.byKey(const ValueKey('note-1-likes'));
+    await tester.ensureVisible(heart);
+    for (final count in ['2', '1']) {
+      await tester.tap(heart);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: heart, matching: find.text(count)),
+        findsOneWidget,
+      );
+      expect(find.byType(PublicCurationDetailScreen), findsNothing);
+    }
+    expect(api.detailCalls, isEmpty);
+    expect(api.mutations, [
+      'PUT /api/v1/curations/note-1/like',
+      'DELETE /api/v1/curations/note-1/like',
+    ]);
+  });
+
   testWidgets(
     'note opens full API detail and header opens the linked program',
     (tester) async {
@@ -305,6 +365,34 @@ void main() {
 class _NavigationApi extends CurationFeedFixtureApi {
   _NavigationApi() : super(count: 1);
   static const fullContent = '미리보기에 없는 전체 큐레이션 본문입니다.\n서버의 상세 내용을 끝까지 표시합니다.';
+  Completer<void>? pendingLike;
+  final mutations = <String>[];
+
+  @override
+  Future<Map<String, dynamic>> put(
+    String path, {
+    Map<String, dynamic>? body,
+    bool authorized = false,
+  }) async {
+    mutations.add('PUT $path');
+    await pendingLike?.future;
+    return {
+      'data': {'count': 2, 'liked': true},
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> delete(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    bool authorized = false,
+  }) async {
+    mutations.add('DELETE $path');
+    return {
+      'data': {'count': 1, 'liked': false},
+    };
+  }
+
   final detailCalls = <String>[];
   Completer<void>? detailPending;
   Object? detailFailure;

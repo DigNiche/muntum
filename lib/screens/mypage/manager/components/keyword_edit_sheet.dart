@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:muntum/api/api_exception.dart';
+import 'package:muntum/components/app_toast_content.dart';
 import 'package:muntum/components/button_solid.dart';
 import 'package:muntum/components/filter_chip.dart';
 import 'package:muntum/components/popup_widget.dart';
@@ -73,6 +76,10 @@ class _KeywordEditSheetState extends State<KeywordEditSheet> {
   bool _busy = false;
   String? _error;
   String? _typeError;
+  final _toast = OverlayPortalController();
+  Timer? _toastTimer;
+  String _toastMessage = '';
+  double _toastBottom = 0;
 
   bool get _editing => widget.keyword != null;
   bool get _authorized =>
@@ -194,14 +201,52 @@ class _KeywordEditSheetState extends State<KeywordEditSheet> {
         KeywordEditResult(KeywordEditAction.deleted, _detail!),
       );
     } catch (error) {
-      if (mounted) setState(() => _error = _errorText(error));
+      if (!mounted || !_authorized) return;
+      if (error is ApiException &&
+          error.statusCode == 409 &&
+          error.code == 'K004') {
+        _showDeletionConflict(error.body);
+      } else {
+        setState(() => _error = _errorText(error));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
+  void _showDeletionConflict(Object? body) {
+    final data = body is Map ? body['data'] : null;
+    final programs = data is Map ? data['programs'] : null;
+    final total = data is Map ? data['programCount'] : null;
+    final count = total is int && total > 0
+        ? total
+        : programs is List
+        ? programs.length
+        : 0;
+    final first = programs is List ? programs.firstOrNull : null;
+    final title = first is Map ? first['title'] : null;
+    String target = count > 0 ? '연결된 프로그램 $count개' : '연결된 프로그램';
+    if (title is String && title.trim().isNotEmpty) {
+      final name = title.trim().replaceAll(RegExp(r'\s+'), ' ');
+      final short = name.characters.length > 18
+          ? '${name.characters.take(18)}…'
+          : name;
+      target = count > 1 ? '‘$short’ 외 ${count - 1}개 프로그램' : '‘$short’ 프로그램';
+    }
+    _toastMessage = '$target에\n다른 키워드를 추가한 후 삭제해 주세요.';
+    _toastTimer?.cancel();
+    final screen = MediaQuery.of(context);
+    final aboveSheet = (context.size?.height ?? 0) + 12.h;
+    _toastBottom = aboveSheet + 140.h < screen.size.height
+        ? aboveSheet
+        : screen.viewPadding.bottom + 84.h;
+    _toast.show();
+    _toastTimer = Timer(const Duration(seconds: 4), _toast.hide);
+  }
+
   @override
   void dispose() {
+    _toastTimer?.cancel();
     _controller.dispose();
     _focusNode.dispose();
     super.dispose();
@@ -274,7 +319,30 @@ class _KeywordEditSheetState extends State<KeywordEditSheet> {
   );
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => OverlayPortal(
+    controller: _toast,
+    overlayChildBuilder: (context) => Positioned(
+      left: 20.w,
+      right: 20.w,
+      bottom: _toastBottom,
+      child: IgnorePointer(
+        child: Semantics(
+          liveRegion: true,
+          child: Material(
+            type: MaterialType.transparency,
+            child: AppToastContent(
+              message: _toastMessage,
+              isError: true,
+              maxLines: 4,
+            ),
+          ),
+        ),
+      ),
+    ),
+    child: _buildSheet(),
+  );
+
+  Widget _buildSheet() => ListenableBuilder(
     listenable: AuthState.instance,
     builder: (context, _) {
       if (!_authorized) return const SizedBox.shrink();

@@ -247,6 +247,7 @@ class _FeedScreenState extends State<FeedScreen> {
                                 CuratorFeedCard(
                                   key: ValueKey('feed-note-${post.id}'),
                                   post: post,
+                                  service: _curationService,
                                   onNoteTap: () => _openNote(post),
                                   onProgramTap: () =>
                                       _openProgram(post.program),
