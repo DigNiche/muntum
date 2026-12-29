@@ -3,6 +3,7 @@ import 'package:muntum/api/api_endpoints.dart';
 import 'package:muntum/api/api_response.dart';
 import 'package:muntum/models/keyword_model.dart';
 import 'package:muntum/models/keyword_type.dart';
+import 'package:muntum/models/program_model.dart';
 
 class KeywordService {
   KeywordService({ApiClient? client}) : _client = client ?? ApiClient();
@@ -27,6 +28,25 @@ class KeywordService {
       page++;
     }
     return keywords.values.toList();
+  }
+
+  Future<PageResponse<ProgramModel>> fetchKeywordPrograms(
+    String keywordId, {
+    int page = 0,
+    int size = 20,
+  }) async {
+    final response = await _client.get(
+      ApiEndpoints.keywordPrograms(keywordId),
+      authorized: true,
+      queryParameters: {'page': page, 'size': size},
+    );
+    final data = response['data'];
+    if (data is! Map<String, dynamic> ||
+        data['content'] is! List ||
+        data['totalElements'] is! int) {
+      throw const FormatException('연결된 프로그램을 확인하지 못했어요.');
+    }
+    return PageResponse.fromJson(data, ProgramModel.fromJson);
   }
 
   /// Retrieves current metadata before a name-only edit.

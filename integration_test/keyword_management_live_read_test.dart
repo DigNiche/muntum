@@ -29,7 +29,9 @@ class _ReadOnlyKeywordHttpClient implements HttpClient {
   Future<HttpClientRequest> openUrl(String method, Uri url) async {
     if (method != 'GET' ||
         url.origin != ApiConfig.baseUrl ||
-        !RegExp(r'^/api/v1/keywords(?:/[^/]+)?$').hasMatch(url.path)) {
+        !RegExp(
+          r'^/api/v1/keywords(?:/[^/]+(?:/programs)?)?$',
+        ).hasMatch(url.path)) {
       blockedRequests.add('$method ${url.path}');
       throw StateError('Live verification permits keyword GET requests only.');
     }

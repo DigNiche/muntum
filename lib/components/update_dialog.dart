@@ -32,16 +32,20 @@ Future<void> showAppUpdateDialog({
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  updateInfo.title,
+                  updateInfo.isRequired ? '업데이트가 필요해요' : updateInfo.title,
                   textAlign: TextAlign.center,
                   style: AppTypography.headline1.copyWith(
-                    color: AppColors.gray900,
+                    color: updateInfo.isRequired
+                        ? AppColors.black
+                        : AppColors.gray900,
                   ),
                 ),
                 SizedBox(height: 12.h),
                 Text(
-                  updateInfo.message,
-                  maxLines: 2,
+                  updateInfo.isRequired
+                      ? '문틈을 계속 이용하려면\n최신 버전으로 업데이트해 주세요.'
+                      : updateInfo.message,
+                  maxLines: updateInfo.isRequired ? null : 2,
                   textAlign: TextAlign.center,
                   style: AppTypography.body3.copyWith(color: AppColors.gray700),
                 ),
@@ -61,7 +65,7 @@ Future<void> showAppUpdateDialog({
                       ),
                     Expanded(
                       child: ButtonSolid(
-                        text: '지금 업데이트',
+                        text: updateInfo.isRequired ? '업데이트' : '지금 업데이트',
                         textColor: AppColors.white,
                         boxColor: AppColors.black,
                         padding: EdgeInsets.fromLTRB(0, 14.h, 0, 13.h),

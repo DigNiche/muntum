@@ -69,6 +69,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.more_vert), findsWidgets);
     expect(find.text('마틴 파: We Are Martin Parr'), findsOneWidget);
     expect(find.text('큐레이터 프로그램'), findsOneWidget);
     expect(find.text('큐레이션 2'), findsOneWidget);

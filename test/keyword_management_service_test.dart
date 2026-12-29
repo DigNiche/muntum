@@ -7,6 +7,25 @@ import 'package:muntum/services/keyword_service.dart';
 
 void main() {
   test(
+    'linked programs request manager pages and use the server total',
+    () async {
+      final client = _Client();
+      final result = await KeywordService(
+        client: client,
+      ).fetchKeywordPrograms('uuid-one', page: 1);
+      expect(client.calls.single, {
+        'method': 'GET',
+        'path': '/api/v1/keywords/uuid-one/programs',
+        'authorized': true,
+        'query': {'page': 1, 'size': 20},
+      });
+      expect(result.totalElements, 21);
+      expect(result.content.single.title, '숨김 전시');
+      expect(result.hasMore, isFalse);
+    },
+  );
+
+  test(
     'management reads all pages, retains UUIDs, and parses both category spellings',
     () async {
       final client = _Client();
@@ -191,6 +210,24 @@ class _Client extends ApiClient {
       'authorized': authorized,
       'query': ?queryParameters,
     });
+    if (path == '/api/v1/keywords/uuid-one/programs') {
+      return {
+        'data': {
+          'content': [
+            {
+              'id': 'p',
+              'title': '숨김 전시',
+              'status': 'HIDDEN',
+              'programType': 'EXHIBITION',
+            },
+          ],
+          'page': 1,
+          'size': 20,
+          'totalElements': 21,
+          'last': true,
+        },
+      };
+    }
     if (path != '/api/v1/keywords') return response();
     final first = queryParameters?['page'] == 0 || repeatPage;
     return {

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:muntum/api/api_response.dart';
+import 'package:muntum/models/program_model.dart';
 import 'package:muntum/models/keyword_model.dart';
 import 'package:muntum/models/keyword_type.dart';
 import 'package:muntum/services/keyword_service.dart';
@@ -16,6 +18,13 @@ class FakeKeywordManagementService extends KeywordService {
           description: '기존 설명',
         ),
       );
+
+  @override
+  Future<PageResponse<ProgramModel>> fetchKeywordPrograms(
+    String keywordId, {
+    int page = 0,
+    int size = 20,
+  }) async => PageResponse.fromList([]);
 
   final List<KeywordModel> keywords;
   int listCalls = 0;

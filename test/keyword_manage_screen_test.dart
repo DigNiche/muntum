@@ -7,6 +7,9 @@ import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:muntum/api/api_exception.dart';
+import 'package:muntum/api/api_response.dart';
+import 'package:muntum/models/program_model.dart';
+import 'package:muntum/screens/mypage/manager/program_manage_screen.dart';
 import 'package:muntum/components/appbar.dart';
 import 'package:muntum/components/app_toast_content.dart';
 import 'package:muntum/components/content_skeleton.dart';
@@ -333,6 +336,68 @@ void main() {
     });
   }
 
+  testWidgets(
+    'count opens linked programs without actions and refreshes total',
+    (tester) async {
+      final service = _LinkedPrograms();
+      await pump(tester, service);
+      final button = find.byKey(const ValueKey('keyword-programs-keyword-0'));
+      expect(
+        find.descendant(of: button, matching: find.text('3')),
+        findsOneWidget,
+      );
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(service.detailCalls, 0);
+      expect(service.requests.last, ('keyword-0', 0, 20));
+      expect(find.byType(ProgramManageScreen), findsOneWidget);
+      expect(find.text('가만히 못 있는 편'), findsOneWidget);
+      expect(find.text('3개'), findsOneWidget);
+      expect(find.text('전시 2'), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(find.byKey(const Key('program-manage-search')), findsNothing);
+      expect(find.byIcon(Icons.more_vert), findsNothing);
+      service.total = 0;
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: button, matching: find.text('0')),
+        findsOneWidget,
+      );
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.text('연결된 프로그램이 없어요.'), findsOneWidget);
+    },
+  );
+
+  testWidgets('linked program failure retries and scroll loads page two', (
+    tester,
+  ) async {
+    final service = _LinkedPrograms()
+      ..total = 21
+      ..fail = true;
+    await pump(tester, service);
+    await tester.tap(find.byKey(const ValueKey('keyword-programs-keyword-0')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('다시 시도'), findsOneWidget);
+    service.fail = false;
+    await tester.tap(find.textContaining('다시 시도'));
+    await tester.pumpAndSettle();
+    expect(find.text('21개'), findsOneWidget);
+    final scroll = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    scroll.jumpTo(scroll.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(service.requests.last, ('keyword-0', 1, 20));
+    scroll.jumpTo(scroll.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(find.text('전시 20'), findsOneWidget);
+    AuthState.instance.clear();
+    await tester.pumpAndSettle();
+    expect(find.byType(ProgramManageScreen), findsNothing);
+  });
+
   testWidgets('server list has design geometry and searches all loaded names', (
     tester,
   ) async {
@@ -341,14 +406,14 @@ void main() {
     expect(find.text('30개'), findsOneWidget);
     expect(
       tester.getSize(find.byType(KeywordManageCard).first),
-      const Size(350, 50),
+      const Size(350, 58),
     );
     expect(tester.getTopLeft(find.byType(KeywordManageCard).first).dx, 20);
     final firstTop = tester.getTopLeft(find.byType(KeywordManageCard).first).dy;
     final secondTop = tester
         .getTopLeft(find.byType(KeywordManageCard).at(1))
         .dy;
-    expect(secondTop - firstTop, 60);
+    expect(secondTop - firstTop, 68);
     expect(
       tester.getSize(find.byType(FloatingActionButton)),
       const Size(48, 48),
@@ -938,5 +1003,30 @@ void main() {
       await capture(tester, size.width == 320 ? 'small-phone' : 'tablet');
       expect(tester.takeException(), isNull);
     });
+  }
+}
+
+class _LinkedPrograms extends FakeKeywordManagementService {
+  int total = 3;
+  bool fail = false;
+  final requests = <(String, int, int)>[];
+  @override
+  Future<PageResponse<ProgramModel>> fetchKeywordPrograms(
+    String keywordId, {
+    int page = 0,
+    int size = 20,
+  }) async {
+    requests.add((keywordId, page, size));
+    if (fail) throw const ApiException(message: '조회 실패', code: 'K001');
+    return PageResponse.fromJson({
+      'content': [
+        for (int i = page * size; i < total && i < (page + 1) * size; i++)
+          {'id': 'p$i', 'title': '전시 $i', 'programType': 'EXHIBITION'},
+      ],
+      'page': page,
+      'size': size,
+      'totalElements': total,
+      'last': (page + 1) * size >= total,
+    }, ProgramModel.fromJson);
   }
 }

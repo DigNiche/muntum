@@ -12,6 +12,8 @@ import 'package:muntum/components/popup_widget.dart';
 import 'package:muntum/constants/colors.dart';
 import 'package:muntum/constants/typography.dart';
 import 'package:muntum/models/program_model.dart';
+import 'package:muntum/models/keyword_model.dart';
+import 'package:muntum/services/keyword_service.dart';
 import 'package:muntum/models/curation_model.dart';
 import 'package:muntum/services/admin_curation_service.dart';
 import 'package:muntum/screens/mypage/manager/program_edit_screen.dart';
@@ -34,8 +36,14 @@ class ProgramManageScreen extends StatefulWidget {
     super.key,
     this.service,
     this.adminCurationService,
+    this.keyword,
+    this.keywordService,
+    this.onProgramsChanged,
   });
 
+  final KeywordModel? keyword;
+  final KeywordService? keywordService;
+  final VoidCallback? onProgramsChanged;
   final ProgramService? service;
   final AdminCurationService? adminCurationService;
 
@@ -166,20 +174,30 @@ class _ProgramManageScreenState extends State<ProgramManageScreen> {
     final requestId = _requestId;
 
     try {
-      final response = await _service.fetchPrograms(
-        search: _searchController.text.trim().isEmpty
-            ? null
-            : _searchController.text.trim(),
-        page: reset ? 0 : _nextPage,
-        size: _pageSize,
-        authorized: true,
-        sort: switch (_sort) {
-          _ManageSort.latest => ProgramSort.latest,
-          _ManageSort.endingSoon => ProgramSort.endDate,
-          _ManageSort.popular => ProgramSort.view,
-        },
-        order: _sort == _ManageSort.endingSoon ? SortOrder.asc : SortOrder.desc,
-      );
+      final keyword = widget.keyword;
+      final response = keyword != null
+          ? await (widget.keywordService ?? KeywordService())
+                .fetchKeywordPrograms(
+                  keyword.id,
+                  page: reset ? 0 : _nextPage,
+                  size: _pageSize,
+                )
+          : await _service.fetchPrograms(
+              search: _searchController.text.trim().isEmpty
+                  ? null
+                  : _searchController.text.trim(),
+              page: reset ? 0 : _nextPage,
+              size: _pageSize,
+              authorized: true,
+              sort: switch (_sort) {
+                _ManageSort.latest => ProgramSort.latest,
+                _ManageSort.endingSoon => ProgramSort.endDate,
+                _ManageSort.popular => ProgramSort.view,
+              },
+              order: _sort == _ManageSort.endingSoon
+                  ? SortOrder.asc
+                  : SortOrder.desc,
+            );
       if (!mounted || requestId != _requestId) return;
 
       setState(() {
@@ -190,6 +208,7 @@ class _ProgramManageScreenState extends State<ProgramManageScreen> {
         _hasNext = response.hasMore;
         _errorMessage = null;
       });
+      if (keyword != null) return;
       _privateCurationCountsFuture ??= _fetchPrivateCurationCounts();
       unawaited(_applyPrivateCurationCounts(requestId));
     } on ApiException catch (error) {
@@ -346,6 +365,7 @@ class _ProgramManageScreenState extends State<ProgramManageScreen> {
         MaterialPageRoute(builder: (_) => ProgramEditScreen(program: detail)),
       );
       if (mounted && saved == true) {
+        widget.onProgramsChanged?.call();
         await _reloadPrograms();
       }
       return;
@@ -375,6 +395,8 @@ class _ProgramManageScreenState extends State<ProgramManageScreen> {
         if (_totalElements > 0) _totalElements -= 1;
       });
       showAppToast(context, '프로그램이 삭제되었습니다.', showIcon: false);
+      widget.onProgramsChanged?.call();
+      if (widget.keyword != null) await _reloadPrograms();
     } catch (error) {
       if (mounted) showAppToast(context, '$error');
     }
@@ -501,7 +523,7 @@ class _ProgramManageScreenState extends State<ProgramManageScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.white,
-      floatingActionButton: _searchMode
+      floatingActionButton: widget.keyword != null || _searchMode
           ? null
           : FloatingActionButton(
               key: const Key('program-manage-create'),
@@ -519,24 +541,26 @@ class _ProgramManageScreenState extends State<ProgramManageScreen> {
               AppBarWidget(
                 centerType: AppBarCenterType.text,
                 leadingIcon: 'arrow_left.svg',
-                center: '프로그램 관리',
+                center: widget.keyword?.name ?? '프로그램 관리',
                 onLeadingTap: () => Navigator.pop(context),
-                trailing: GestureDetector(
-                  key: const Key('program-manage-search'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _openSearch,
-                  child: SizedBox(
-                    width: 24.r,
-                    height: 24.r,
-                    child: SvgPicture.asset(
-                      'assets/icons/search.svg',
-                      colorFilter: const ColorFilter.mode(
-                        AppColors.gray900,
-                        BlendMode.srcIn,
+                trailing: widget.keyword != null
+                    ? null
+                    : GestureDetector(
+                        key: const Key('program-manage-search'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _openSearch,
+                        child: SizedBox(
+                          width: 24.r,
+                          height: 24.r,
+                          child: SvgPicture.asset(
+                            'assets/icons/search.svg',
+                            colorFilter: const ColorFilter.mode(
+                              AppColors.gray900,
+                              BlendMode.srcIn,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                ),
               ),
             if (_searchMode)
               ColoredBox(
@@ -560,7 +584,7 @@ class _ProgramManageScreenState extends State<ProgramManageScreen> {
                   ),
                 ),
               ),
-            if (!_searchMode)
+            if (!_searchMode && widget.keyword == null)
               ColoredBox(
                 color: AppColors.white,
                 child: FilterList(
@@ -623,7 +647,9 @@ class _ProgramManageScreenState extends State<ProgramManageScreen> {
     if (visiblePrograms.isEmpty) {
       return AppRefreshIndicator.placeholder(
         onRefresh: () => _reloadPrograms(preserve: true),
-        child: const _ProgramMessageState(message: '검색된 프로그램이 없어요.'),
+        child: _ProgramMessageState(
+          message: widget.keyword == null ? '검색된 프로그램이 없어요.' : '연결된 프로그램이 없어요.',
+        ),
       );
     }
 
@@ -647,6 +673,12 @@ class _ProgramManageScreenState extends State<ProgramManageScreen> {
             );
           }
           if (index == visiblePrograms.length + 1) {
+            if (_errorMessage != null && _hasNext) {
+              return TextButton(
+                onPressed: () => _loadPrograms(),
+                child: Text('$_errorMessage\n다시 시도'),
+              );
+            }
             return _isLoadingMore
                 ? Padding(
                     padding: EdgeInsets.symmetric(vertical: 20.h),
@@ -659,9 +691,11 @@ class _ProgramManageScreenState extends State<ProgramManageScreen> {
           final program = visiblePrograms[index - 1];
           return _ProgramListItem(
             program: program,
-            managedCurationCount:
-                (program.publicCurationCount ?? 0) +
-                (_privateCurationCounts[program.id] ?? 0),
+            keywordView: widget.keyword != null,
+            managedCurationCount: widget.keyword != null
+                ? 0
+                : (program.publicCurationCount ?? 0) +
+                      (_privateCurationCounts[program.id] ?? 0),
             onTap: () => _openProgram(program),
             onMoreTap: () => _showProgramActions(program),
             onCurationsTap: () => _openCurations(program),
@@ -813,6 +847,7 @@ class _ProgramListItem extends StatelessWidget {
   const _ProgramListItem({
     required this.program,
     required this.managedCurationCount,
+    required this.keywordView,
     required this.onTap,
     required this.onMoreTap,
     required this.onCurationsTap,
@@ -820,6 +855,7 @@ class _ProgramListItem extends StatelessWidget {
 
   final ProgramModel program;
   final int managedCurationCount;
+  final bool keywordView;
   final VoidCallback onTap;
   final VoidCallback onMoreTap;
   final VoidCallback onCurationsTap;
@@ -861,7 +897,7 @@ class _ProgramListItem extends StatelessWidget {
                                 : Image.network(
                                     program.imageUrls.first,
                                     width: 60.r,
-                                    height: 76.r,
+                                    height: keywordView ? 80.r : 76.r,
                                     fit: BoxFit.cover,
                                     errorBuilder: (_, _, _) =>
                                         _imagePlaceholder(),
@@ -879,7 +915,7 @@ class _ProgramListItem extends StatelessWidget {
                             ),
                         ],
                       ),
-                      SizedBox(width: 14.w),
+                      SizedBox(width: keywordView ? 16.w : 14.w),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -901,8 +937,13 @@ class _ProgramListItem extends StatelessWidget {
                             ),
                             SizedBox(height: 5.h),
                             Text(
-                              program.cardDateText.isEmpty
+                              (keywordView
+                                          ? program.detailDateText
+                                          : program.cardDateText)
+                                      .isEmpty
                                   ? '날짜 미정'
+                                  : keywordView
+                                  ? program.detailDateText
                                   : program.cardDateText,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -913,18 +954,19 @@ class _ProgramListItem extends StatelessWidget {
                           ],
                         ),
                       ),
-                      GestureDetector(
-                        onTap: onMoreTap,
-                        behavior: HitTestBehavior.opaque,
-                        child: Padding(
-                          padding: EdgeInsets.only(left: 8.w, bottom: 12.h),
-                          child: Icon(
-                            Icons.more_vert,
-                            size: 20.r,
-                            color: AppColors.gray400,
+                      if (!keywordView)
+                        GestureDetector(
+                          onTap: onMoreTap,
+                          behavior: HitTestBehavior.opaque,
+                          child: Padding(
+                            padding: EdgeInsets.only(left: 8.w, bottom: 12.h),
+                            child: Icon(
+                              Icons.more_vert,
+                              size: 20.r,
+                              color: AppColors.gray400,
+                            ),
                           ),
                         ),
-                      ),
                     ],
                   ),
                 ),
@@ -966,7 +1008,7 @@ class _ProgramListItem extends StatelessWidget {
 
   Widget _imagePlaceholder() => Container(
     width: 60.r,
-    height: 76.r,
+    height: keywordView ? 80.r : 76.r,
     color: AppColors.gray100,
     child: const Icon(Icons.image_outlined, color: AppColors.gray400),
   );

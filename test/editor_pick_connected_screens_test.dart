@@ -5,6 +5,7 @@ import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:muntum/api/api_exception.dart';
 import 'package:muntum/components/app_refresh_indicator.dart';
+import 'package:muntum/components/appbar.dart';
 import 'package:muntum/components/cards/map_horizontal_card.dart';
 import 'package:muntum/components/content_skeleton.dart';
 import 'package:muntum/components/button_solid.dart';
@@ -62,6 +63,52 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'detail pins the back button and fades only at the top boundary',
+    (tester) async {
+      await show(
+        tester,
+        EditorPickDetailScreen(
+          pick: EditorPickData(
+            id: 'scroll',
+            title: '에디터픽',
+            description: List.filled(50, '소개').join('\n'),
+          ),
+        ),
+      );
+      final bar = find.byType(AppBarWidget);
+      expect(find.text('에디터픽').hitTestable(), findsOneWidget);
+      final origin = tester.getTopLeft(bar);
+      final scroll = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position;
+      double opacity() {
+        final box = tester.widget<DecoratedBox>(
+          find.ancestor(of: bar, matching: find.byType(DecoratedBox)).first,
+        );
+        return (box.decoration as BoxDecoration).color!.a;
+      }
+
+      expect(opacity(), 0);
+      scroll.jumpTo(120);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(opacity(), closeTo(0.5, 0.02));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(opacity(), 1);
+      scroll.jumpTo(1);
+      await tester.pumpAndSettle();
+      expect(opacity(), 1);
+      expect(tester.getTopLeft(bar), origin);
+      scroll.jumpTo(0);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(opacity(), closeTo(0.5, 0.02));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(opacity(), 0);
+    },
+  );
 
   for (final role in ['CURATOR', 'AUDIENCE', 'guest']) {
     testWidgets('$role cannot load manager list or open create flow', (

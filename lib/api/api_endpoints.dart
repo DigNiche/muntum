@@ -53,6 +53,7 @@ class ApiEndpoints {
   static const taggedKeywords = '/api/v1/keywords/tagged';
   static const topKeywords = '/api/v1/keywords/top';
   static String keyword(String id) => '/api/v1/keywords/$id';
+  static String keywordPrograms(String id) => '${keyword(id)}/programs';
   static String keywordStatus(String id) => '/api/v1/keywords/$id/status';
 
   static const myTasteKeywords = '/api/v1/taste/me/keywords';

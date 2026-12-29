@@ -12,6 +12,7 @@ import 'package:muntum/constants/typography.dart';
 import 'package:muntum/models/keyword_model.dart';
 import 'package:muntum/screens/mypage/manager/components/keyword_edit_sheet.dart';
 import 'package:muntum/screens/mypage/manager/components/keyword_manage_card.dart';
+import 'package:muntum/screens/mypage/manager/program_manage_screen.dart';
 import 'package:muntum/services/keyword_service.dart';
 import 'package:muntum/stores/auth_state.dart';
 
@@ -30,6 +31,7 @@ class KeywordManageScreen extends StatefulWidget {
 class _KeywordManageScreenState extends State<KeywordManageScreen> {
   late final KeywordService _service;
   final _searchController = TextEditingController();
+  final _counts = <String, Future<int>>{};
   List<KeywordModel> _keywords = [];
   bool _loading = false;
   bool _hasLoaded = false;
@@ -68,6 +70,7 @@ class _KeywordManageScreenState extends State<KeywordManageScreen> {
     setState(() {
       _hadAccess = _authorized;
       _sessionUserId = userId;
+      _counts.clear();
       _keywords = [];
       _error = null;
       _loading = false;
@@ -93,7 +96,10 @@ class _KeywordManageScreenState extends State<KeywordManageScreen> {
           userId != _sessionUserId) {
         return;
       }
-      setState(() => _keywords = keywords);
+      setState(() {
+        _counts.clear();
+        _keywords = keywords;
+      });
     } catch (error) {
       if (mounted && requestId == _requestId && _authorized) {
         setState(
@@ -110,6 +116,48 @@ class _KeywordManageScreenState extends State<KeywordManageScreen> {
         });
       }
     }
+  }
+
+  // Cards are built lazily. Only fetch a single record to read the page total.
+  Future<int> _count(String id) => _counts.putIfAbsent(id, () async {
+    final result = await _service.fetchKeywordPrograms(id, size: 1);
+    return result.totalElements;
+  });
+
+  Future<void> _openPrograms(KeywordModel keyword) async {
+    if (!_authorized || _editorOpen) return;
+    final userId = _sessionUserId;
+    FocusScope.of(context).unfocus();
+    var changed = false;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ListenableBuilder(
+          listenable: AuthState.instance,
+          builder: (_, _) {
+            if (!_authorized || AuthState.instance.userId != userId) {
+              return Scaffold(
+                appBar: AppBar(),
+                body: const Center(child: Text('관리자 권한이 필요해요.')),
+              );
+            }
+            return ProgramManageScreen(
+              keyword: keyword,
+              keywordService: _service,
+              onProgramsChanged: () => changed = true,
+            );
+          },
+        ),
+      ),
+    );
+    if (!mounted || !_authorized || userId != _sessionUserId) return;
+    setState(() {
+      if (changed) {
+        _counts.clear();
+      } else {
+        _counts.remove(keyword.id);
+      }
+    });
   }
 
   Future<void> _openEditor([KeywordModel? keyword]) async {
@@ -134,6 +182,7 @@ class _KeywordManageScreenState extends State<KeywordManageScreen> {
         (item) => item.id == result.keyword.id,
       );
       if (result.action == KeywordEditAction.deleted) {
+        _counts.remove(result.keyword.id);
         _keywords.removeWhere((item) => item.id == result.keyword.id);
       } else if (index >= 0) {
         _keywords[index] = result.keyword;
@@ -186,7 +235,7 @@ class _KeywordManageScreenState extends State<KeywordManageScreen> {
         padding: EdgeInsets.fromLTRB(20.w, 40.h, 20.w, 96.h),
         itemCount: 12,
         separatorBuilder: (_, _) => SizedBox(height: 10.h),
-        itemBuilder: (_, _) => SkeletonBlock(height: 50.h, radius: 10.r),
+        itemBuilder: (_, _) => SkeletonBlock(height: 58.h, radius: 8.r),
       );
     }
     return AppRefreshIndicator(
@@ -222,6 +271,8 @@ class _KeywordManageScreenState extends State<KeywordManageScreen> {
               key: ValueKey('keyword-${visible[index].id}'),
               keyword: visible[index],
               onEdit: () => _openEditor(visible[index]),
+              count: () => _count(visible[index].id),
+              onPrograms: () => _openPrograms(visible[index]),
             ),
           ],
         ],
